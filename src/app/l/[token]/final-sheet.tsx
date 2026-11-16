@@ -6,6 +6,8 @@ import { useAccessStore } from "@/components/use-access";
 import type { AccessView } from "@/data/access";
 import { createScoreQueue, type QueueState } from "@/lib/score-queue";
 import { queueStorage } from "./judge-sheet";
+import { listRows, type ListMode } from "@/lib/judge-sheet";
+import { ListModeBar, NamesToggle, SubmitButton, useShowNames } from "./sheet-controls";
 import { ScoreTrack } from "./score-track";
 
 /** A final judge's sheet: one row per couple, every score different, then submit. */
@@ -14,6 +16,8 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
   const [scores, setScores] = useState<Map<string, number>>(() => new Map(view.finalScores.map((s) => [s.coupleId, s.tenths])));
   const [queueState, setQueueState] = useState<QueueState>({ status: "saved", pending: [], rejected: null });
   const [submitted, setSubmitted] = useState(view.finalSubmitted);
+  const [listMode, setListMode] = useState<ListMode>("all");
+  const [names, setNames] = useShowNames();
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
@@ -43,7 +47,7 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
     return () => window.removeEventListener("online", onOnline);
   }, [access, token]);
 
-  const bib = useMemo(() => new Map(view.competitors.map((c) => [c.id, c.bib])), [view.competitors]);
+  const people = useMemo(() => new Map(view.competitors.map((c) => [c.id, c])), [view.competitors]);
   const locked = submitted || view.round.status === "complete";
 
   const ranks = new Map([...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id], index) => [id, index + 1]));
@@ -98,15 +102,34 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
     queueState.status === "saved" ? "Saved" : queueState.status === "saving" ? "Saving…" : `Offline, ${queueState.pending.length} waiting`;
 
   return (
-    <main className="pb-28">
-      <div className="sticky top-0 z-10 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-2 text-sm">
-        <span role="status" aria-live="polite" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
-          {statusText}
-        </span>
-        <span className="text-gray-600">
-          {view.couples.length - missing} of {view.couples.length} scored
-        </span>
+    <main className="flex min-h-[100dvh] flex-col pb-16">
+      <div className="sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm font-medium">
+            {view.contest.name} · Final · {view.judge?.name}
+          </p>
+          <NamesToggle names={names} onChange={setNames} />
+          {!locked ? <SubmitButton short="" label="final" confirmLabel="Tap again to submit the final" confirming={confirming} disabled={problem !== null} onClick={() => void onSubmit()} /> : null}
+        </div>
+        <div className="flex items-center justify-between text-xs">
+          <span role="status" aria-live="polite" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
+            {statusText}
+          </span>
+          <span className="text-gray-600">
+            Couples: {view.couples.length} · Scored: {view.couples.length - missing}
+          </span>
+        </div>
       </div>
+      {!locked && (problem || submitError) ? (
+        <div className="px-3 pt-2 text-xs text-gray-600">
+          {problem ? <p>{problem}</p> : null}
+          {submitError ? (
+            <p role="alert" className="text-red-700">
+              {submitError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {locked ? (
         <p className="mx-4 mt-3 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">Final submitted. Ask the organiser if you need to change a score.</p>
       ) : null}
@@ -116,53 +139,40 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
         </p>
       ) : null}
 
-      <ul className="divide-y divide-gray-200" aria-label="Final sheet">
-        {view.couples.map((couple) => {
+      <ul className="mt-1 flex flex-1 flex-col gap-1 px-1" aria-label="Final sheet">
+        {listRows(view.couples, listMode, { key: (c) => String(c.number), score: (c) => scores.get(c.id), tied: (c) => equal.includes(c.number) }).map((couple) => {
           const score = scores.get(couple.id);
           const tied = equal.includes(couple.number);
+          const leader = people.get(couple.leaderId);
+          const follower = people.get(couple.followerId);
+          const who = names ? `${leader?.name || leader?.bib} & ${follower?.name || follower?.bib}` : `${leader?.bib} / ${follower?.bib}`;
           return (
-            <li key={couple.id} aria-label={`Couple ${couple.number}`} className={`flex items-center gap-2 px-2 py-1 ${tied ? "ring-2 ring-inset ring-purple-500" : ""}`}>
-              <span className="w-16 shrink-0 text-center leading-tight">
-                <span className="block font-mono text-lg font-bold">{couple.number}</span>
-                <span className="block text-[11px] text-gray-500">
-                  {bib.get(couple.leaderId)} / {bib.get(couple.followerId)}
-                </span>
-              </span>
+            <li key={couple.id} aria-label={`Couple ${couple.number}`} className={`flex min-h-14 max-h-32 flex-1 rounded ${tied ? "ring-2 ring-purple-500" : ""}`}>
               <ScoreTrack
                 label={`couple ${couple.number}`}
                 testId={`couple-${couple.number}`}
                 score={score}
-                markerClass="bg-gray-800"
+                fillClass="bg-gray-200"
                 locked={locked}
+                lead={couple.number}
                 onChange={(tenths) => setScore(couple.id, tenths)}
-              />
-              <span className="w-8 text-right text-xs text-gray-500">{score !== undefined ? `#${ranks.get(couple.id)}` : ""}</span>
+              >
+                <span className="min-w-0 truncate">{who}</span>
+                {score !== undefined ? <span className="shrink-0 text-xs text-gray-500">#{ranks.get(couple.id)}</span> : null}
+              </ScoreTrack>
             </li>
           );
         })}
       </ul>
 
-      {!locked ? (
-        <div className="fixed inset-x-0 bottom-0 border-t border-gray-200 bg-white px-4 py-3">
-          <div className="mx-auto max-w-3xl space-y-1">
-            {problem ? <p className="text-xs text-gray-600">{problem}</p> : null}
-            {submitError ? (
-              <p role="alert" className="text-xs text-red-700">
-                {submitError}
-              </p>
-            ) : null}
-            <button type="button" disabled={problem !== null} onClick={() => void onSubmit()} className="w-full rounded bg-gray-900 px-4 py-2.5 font-medium text-white disabled:opacity-40">
-              {confirming ? "Tap again to submit the final" : "Submit final"}
-            </button>
-          </div>
-        </div>
-      ) : (
+      {locked ? (
         <div className="px-4 py-3">
           <button type="button" onClick={() => void onReload()} className="text-sm text-gray-600 underline">
             Refresh
           </button>
         </div>
-      )}
+      ) : null}
+      <ListModeBar mode={listMode} onChange={setListMode} />
     </main>
   );
 }

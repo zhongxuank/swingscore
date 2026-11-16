@@ -1,76 +1,243 @@
 "use client";
 
-import { useRef, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { formatScore, MAX_SCORE } from "@/core/score";
-import { tapToTenths } from "@/lib/judge-sheet";
+import { adjustTenths, tapToTenths } from "@/lib/judge-sheet";
 
 const DOUBLE_TAP_MS = 350;
+const LONG_PRESS_MS = 450;
+const MOVE_SLOP_PX = 8;
+const CLEAR_VISIBLE_MS = 5000;
 
 /**
- * One row's scoring control: double tap the track to set a score where you tapped, double tap again to clear it,
- * and nudge by 0.1 with the buttons. `label` names the row for screen readers and tests.
+ * One row's scoring control: a full-width bar filled from the left up to the score.
+ * Double tap sets the score where you tapped (replacing any score). Press and hold, then drag sideways,
+ * to fine-adjust by 0.1 per few pixels; a Clear button then appears. Arrow keys nudge by 0.1.
+ * `children` is the left-hand text (bib, name); `label` names the row for screen readers and tests.
  */
 export function ScoreTrack({
   label,
   testId,
   score,
-  markerClass,
+  fillClass,
   locked,
-  onChange
+  onChange,
+  lead,
+  children
 }: {
   label: string;
   testId: string;
   score: number | undefined;
-  markerClass: string;
+  /** Tailwind background for the filled part, a light tint so the text on top stays readable. */
+  fillClass: string;
   locked: boolean;
   onChange: (tenths: number | null) => void;
+  /** Sits in a narrow column left of the bar (the bib or couple number). */
+  lead?: ReactNode;
+  /** Inside the bar, top left (the name). */
+  children?: ReactNode;
 }) {
-  const lastTap = useRef<number | null>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const lastTap = useRef<{ time: number; x: number } | null>(null);
+  const press = useRef<{ id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> | null; active: boolean; originX: number; start: number } | null>(null);
+  const liveRef = useRef<number | null>(null);
+  const [live, setLive] = useState<number | null>(null);
+  const [showClear, setShowClear] = useState(false);
+
+  const shown = live ?? score;
+  const adjusting = live !== null;
+
+  // Keep the page from scrolling under a finger that is fine-adjusting.
+  useEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const stop = (event: TouchEvent) => {
+      if (press.current?.active && event.cancelable) event.preventDefault();
+    };
+    bar.addEventListener("touchmove", stop, { passive: false });
+    return () => bar.removeEventListener("touchmove", stop);
+  }, []);
+
+  // The Clear button stays until the next press elsewhere, or a few seconds.
+  useEffect(() => {
+    if (!showClear) return;
+    const hide = () => setShowClear(false);
+    const timer = setTimeout(hide, CLEAR_VISIBLE_MS);
+    const onDown = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest(`[data-clear="${testId}"]`)) return;
+      hide();
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
+  }, [showClear, testId]);
+
+  useEffect(() => {
+    if (locked) {
+      setShowClear(false);
+      setLive(null);
+    }
+  }, [locked]);
+
+  useEffect(() => () => {
+    if (press.current?.timer) clearTimeout(press.current.timer);
+  }, []);
+
+  function endPress() {
+    if (press.current?.timer) clearTimeout(press.current.timer);
+    press.current = null;
+    liveRef.current = null;
+    setLive(null);
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (locked || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const id = event.pointerId;
+    const target = event.currentTarget;
+    const state = { id, x: event.clientX, y: event.clientY, timer: null as ReturnType<typeof setTimeout> | null, active: false, originX: event.clientX, start: score ?? 0 };
+    press.current = state;
+    if (score === undefined) return;
+    state.timer = setTimeout(() => {
+      if (press.current !== state) return;
+      state.timer = null;
+      state.active = true;
+      state.originX = state.x;
+      state.start = score;
+      liveRef.current = score;
+      setLive(score);
+      setShowClear(true);
+      lastTap.current = null;
+      try {
+        target.setPointerCapture(id);
+      } catch {
+        // Capture is a nicety; the drag still works while the pointer stays over the bar.
+      }
+      try {
+        navigator.vibrate?.(10);
+      } catch {
+        // No vibration API.
+      }
+    }, LONG_PRESS_MS);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const state = press.current;
+    if (!state || state.id !== event.pointerId) return;
+    if (state.active) {
+      const next = adjustTenths(state.start, event.clientX - state.originX);
+      liveRef.current = next;
+      setLive(next);
+      return;
+    }
+    state.x = event.clientX;
+    if (Math.hypot(event.clientX - state.originX, event.clientY - state.y) > MOVE_SLOP_PX) {
+      if (state.timer) clearTimeout(state.timer);
+      state.timer = null;
+    }
+  }
 
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
-    if (locked) return;
+    const state = press.current;
+    if (!state || state.id !== event.pointerId) return;
+    const moved = Math.hypot(event.clientX - state.originX, event.clientY - state.y) > MOVE_SLOP_PX;
+    if (state.active) {
+      const final = liveRef.current;
+      endPress();
+      if (final !== null && final !== state.start) onChange(final);
+      return;
+    }
+    endPress();
+    if (moved) {
+      lastTap.current = null;
+      return;
+    }
     const now = event.timeStamp;
     const previous = lastTap.current;
-    lastTap.current = now;
-    if (previous === null || now - previous > DOUBLE_TAP_MS) return;
+    lastTap.current = { time: now, x: event.clientX };
+    if (!previous || now - previous.time > DOUBLE_TAP_MS || Math.abs(event.clientX - previous.x) > 40) return;
     lastTap.current = null;
-    if (score !== undefined) {
-      onChange(null);
-    } else {
-      const rect = event.currentTarget.getBoundingClientRect();
-      onChange(tapToTenths(event.clientX - rect.left, rect.width));
+    const rect = event.currentTarget.getBoundingClientRect();
+    onChange(tapToTenths(event.clientX - rect.left, rect.width));
+  }
+
+  function onPointerCancel(event: PointerEvent<HTMLDivElement>) {
+    if (press.current?.id !== event.pointerId) return;
+    lastTap.current = null;
+    endPress();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (locked) return;
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      if (score !== undefined) onChange(null);
+    } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      // From unscored, the first press starts at the 50.0 guide line.
+      onChange(score === undefined ? MAX_SCORE / 2 : Math.min(score + 1, MAX_SCORE));
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      if (score !== undefined) onChange(Math.max(score - 1, 0));
     }
   }
 
   return (
-    <>
+    <div className="flex w-full items-stretch gap-1">
+      <span className="flex w-12 shrink-0 items-center justify-center font-mono text-xl font-bold">{lead}</span>
+      <div className="relative flex min-w-0 flex-1">
       <div
+        ref={barRef}
         data-testid={`track-${testId}`}
+        role="slider"
+        tabIndex={0}
+        aria-label={`Score for ${label}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={shown !== undefined ? shown / 10 : undefined}
+        aria-valuetext={shown !== undefined ? formatScore(shown) : "Not scored"}
+        aria-disabled={locked}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        className="relative h-11 flex-1 cursor-pointer rounded border border-gray-300 bg-white/60"
-        style={{ touchAction: "manipulation" }}
-        aria-label={`Score track for ${label}. Double tap to ${score === undefined ? "score" : "clear"}.`}
+        onPointerCancel={onPointerCancel}
+        onContextMenu={(event) => event.preventDefault()}
+        onKeyDown={onKeyDown}
+        className={`relative flex min-h-14 w-full select-none items-stretch gap-2 overflow-hidden rounded border bg-white px-3 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+          adjusting ? "border-blue-600 ring-2 ring-blue-500" : "border-gray-300"
+        } ${locked ? "" : "cursor-pointer"}`}
+        style={{ touchAction: "pan-y", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
       >
-        <div className="pointer-events-none absolute inset-y-0 left-1/2 border-l border-dashed border-gray-300" />
-        {score !== undefined ? (
-          <div className={`pointer-events-none absolute top-1 bottom-1 w-1.5 -translate-x-1/2 rounded ${markerClass}`} style={{ left: `${(score / MAX_SCORE) * 100}%` }} />
+        {shown !== undefined ? (
+          <div className={`pointer-events-none absolute inset-y-0 left-0 ${fillClass}`} style={{ width: `${(shown / MAX_SCORE) * 100}%` }} />
         ) : null}
-      </div>
-      <div className="flex w-28 shrink-0 items-center justify-end gap-1">
-        {score !== undefined && !locked ? (
-          <button type="button" aria-label={`Lower ${testId} by 0.1`} onClick={() => onChange(Math.max(score - 1, 0))} className="h-9 w-7 rounded border border-gray-300 text-sm">
-            −
-          </button>
-        ) : null}
-        <span className="w-12 text-right font-mono text-sm" data-testid={`score-${testId}`}>
-          {score !== undefined ? formatScore(score) : "–"}
+        {[25, 50, 75].map((pct) => (
+          <div key={pct} className="pointer-events-none absolute inset-y-0 border-l border-gray-400/40" style={{ left: `${pct}%` }} />
+        ))}
+        <div className="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2 pt-1 text-sm text-gray-800">{children}</div>
+        <span
+          className={`pointer-events-none relative self-center shrink-0 font-mono text-xl font-semibold tabular-nums ${showClear && !locked ? "mr-16" : ""}`}
+          data-testid={`score-${testId}`}
+        >
+          {shown !== undefined ? formatScore(shown) : "–"}
         </span>
-        {score !== undefined && !locked ? (
-          <button type="button" aria-label={`Raise ${testId} by 0.1`} onClick={() => onChange(Math.min(score + 1, MAX_SCORE))} className="h-9 w-7 rounded border border-gray-300 text-sm">
-            +
-          </button>
-        ) : null}
       </div>
-    </>
+      {showClear && !locked && score !== undefined ? (
+        <button
+          type="button"
+          data-clear={testId}
+          aria-label={`Clear ${testId}`}
+          onClick={() => {
+            setShowClear(false);
+            onChange(null);
+          }}
+          className="absolute inset-y-2 right-2 rounded bg-gray-900 px-3 text-sm font-medium text-white"
+        >
+          Clear
+        </button>
+      ) : null}
+      </div>
+    </div>
   );
 }

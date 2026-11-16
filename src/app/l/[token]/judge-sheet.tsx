@@ -6,16 +6,15 @@ import { MAX_SCORE } from "@/core/score";
 import { useAccessStore } from "@/components/use-access";
 import type { AccessView } from "@/data/access";
 import type { DancerRole } from "@/data/types";
-import { buildRoleSheet, sheetMarks, submitProblems, type SheetRow } from "@/lib/judge-sheet";
+import { buildRoleSheet, listRows, sheetMarks, submitProblems, type ListMode } from "@/lib/judge-sheet";
 import { createScoreQueue, type QueueState } from "@/lib/score-queue";
+import { STAGE_LABELS } from "@/core/round-rules";
+import { ListModeBar, NamesToggle, Seg, SubmitButton, useShowNames } from "./sheet-controls";
 import { ScoreTrack } from "./score-track";
 
-const BAND: Record<MarkStatus | "none", { row: string; marker: string; label: string }> = {
-  yes: { row: "bg-green-50", marker: "bg-green-600", label: "Yes" },
-  alt: { row: "bg-yellow-50", marker: "bg-yellow-500", label: "Alt" },
-  no: { row: "bg-red-50", marker: "bg-red-500", label: "No" },
-  none: { row: "bg-white", marker: "bg-gray-700", label: "" }
-};
+const FILL: Record<MarkStatus | "none", string> = { yes: "bg-green-200", alt: "bg-yellow-200", no: "bg-red-200", none: "bg-gray-200" };
+
+type RoleView = "both" | DancerRole;
 
 const ROLE_TITLE: Record<DancerRole, string> = { leader: "Leaders", follower: "Followers" };
 
@@ -39,18 +38,37 @@ export function queueStorage(token: string, kind = "scores") {
   };
 }
 
+function defaultRoleView(view: AccessView): RoleView {
+  if (view.roles.length < 2) return view.roles[0];
+  const wide = window.innerWidth >= 640 || window.innerWidth > window.innerHeight;
+  return wide ? "both" : view.roles[0];
+}
+
+const isNarrowPortrait = () => window.innerWidth < 640 && window.innerHeight > window.innerWidth;
+
 export function JudgeSheet({ token, view, onReload }: { token: string; view: AccessView; onReload: () => Promise<void> }) {
   const access = useAccessStore();
-  const [role, setRole] = useState<DancerRole>(view.roles[0]);
+  const [roleView, setRoleView] = useState<RoleView>(() => defaultRoleView(view));
   const [mode, setMode] = useState<"heat" | "all">("heat");
+  const [listMode, setListMode] = useState<ListMode>("all");
+  const [names, setNames] = useShowNames();
   const [heatNumber, setHeatNumber] = useState(1);
   const [scores, setScores] = useState<Map<string, number>>(() => new Map(view.scores.map((s) => [s.competitorId, s.tenths])));
   const [queueState, setQueueState] = useState<QueueState>({ status: "saved", pending: [], rejected: null });
   const [submitted, setSubmitted] = useState<Set<DancerRole>>(() => new Set(view.submitted));
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<DancerRole | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  const [hintDismissed, setHintDismissed] = useState(false);
   const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
   const lastChange = useRef(0);
+
+  useEffect(() => {
+    const update = () => setNarrow(isNarrowPortrait());
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
 
   // Start the save queue once. Unsent changes from an earlier visit win over what the server sent.
   useEffect(() => {
@@ -77,33 +95,48 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
     return () => window.removeEventListener("online", onOnline);
   }, [access, token]);
 
-  const sheet = useMemo(() => buildRoleSheet(view, role), [view, role]);
-  const marks = useMemo(() => sheetMarks(sheet, scores, view.round.yesCount, view.round.altCount), [sheet, scores, view.round]);
   const isChief = view.judge?.isChief ?? false;
-  const problems = submitProblems(sheet, scores, marks, isChief);
-  const tiedBibs = new Set((isChief ? marks.equalScores : marks.boundaryTies).flat());
-  const locked = submitted.has(role) || view.round.status === "complete";
+  const shownRoles: DancerRole[] = roleView === "both" ? view.roles : [roleView];
+  const nameById = useMemo(() => new Map(view.competitors.map((c) => [c.id, c.name])), [view.competitors]);
 
-  function setScore(competitorId: string, tenths: number | null) {
-    if (locked) return;
+  // Each role keeps its own sheet, colours, ties and submit rules.
+  const perRole = useMemo(() => {
+    return view.roles.map((role) => {
+      const sheet = buildRoleSheet(view, role);
+      const marks = sheetMarks(sheet, scores, view.round.yesCount, view.round.altCount);
+      const problems = submitProblems(sheet, scores, marks, isChief);
+      const tiedBibs = new Set((isChief ? marks.equalScores : marks.boundaryTies).flat());
+      const locked = submitted.has(role) || view.round.status === "complete";
+      return { role, sheet, marks, problems, tiedBibs, locked, scored: sheet.dancers.filter((d) => scores.has(d.competitorId)).length };
+    });
+  }, [view, scores, submitted, isChief]);
+  const shown = perRole.filter((r) => shownRoles.includes(r.role));
+  const multi = shown.length > 1;
+
+  const heatNumbers = [...new Set(shown.flatMap((r) => r.sheet.heats.map((h) => h.number)))].sort((a, b) => a - b);
+  const activeHeat = heatNumbers.includes(heatNumber) ? heatNumber : (heatNumbers[0] ?? 1);
+
+  function setScore(role: DancerRole, competitorId: string, tenths: number | null) {
+    if (perRole.find((r) => r.role === role)?.locked) return;
     const now = Math.max(Date.now(), lastChange.current + 1);
     lastChange.current = now;
+    const value = tenths === null ? null : Math.min(Math.max(tenths, 0), MAX_SCORE);
     setScores((current) => {
       const next = new Map(current);
-      if (tenths === null) next.delete(competitorId);
-      else next.set(competitorId, Math.min(Math.max(tenths, 0), MAX_SCORE));
+      if (value === null) next.delete(competitorId);
+      else next.set(competitorId, value);
       return next;
     });
-    setConfirming(false);
-    queueRef.current?.enqueue({ competitorId, tenths: tenths === null ? null : Math.min(Math.max(tenths, 0), MAX_SCORE), changedAt: new Date(now).toISOString() });
+    setConfirming(null);
+    queueRef.current?.enqueue({ competitorId, tenths: value, changedAt: new Date(now).toISOString() });
   }
 
-  async function onSubmit() {
-    if (!confirming) {
-      setConfirming(true);
+  async function onSubmit(role: DancerRole) {
+    if (confirming !== role) {
+      setConfirming(role);
       return;
     }
-    setConfirming(false);
+    setConfirming(null);
     setSubmitError(null);
     if (queueState.pending.length > 0) {
       setSubmitError("Some scores are still saving. Submit again once the status shows Saved.");
@@ -117,154 +150,189 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
     }
   }
 
-  const heat = sheet.heats.find((h) => h.number === heatNumber) ?? sheet.heats[0];
-  const rows: SheetRow[] =
-    mode === "heat"
-      ? (heat?.rows ?? [])
-      : [...sheet.dancers].sort((a, b) => (scores.get(b.competitorId) ?? -1) - (scores.get(a.competitorId) ?? -1));
-  const scoredCount = sheet.dancers.filter((d) => scores.has(d.competitorId)).length;
+  async function goLandscape() {
+    try {
+      await document.documentElement.requestFullscreen();
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.("landscape");
+    } catch {
+      // Not supported here; turning the phone does the same job.
+    }
+  }
 
   const statusText =
     queueState.status === "saved" ? "Saved" : queueState.status === "saving" ? "Saving…" : `Offline, ${queueState.pending.length} waiting`;
+  const tieMessages = shown
+    .filter((r) => r.tiedBibs.size > 0)
+    .map((r) => `${multi ? `${ROLE_TITLE[r.role]}: ` : ""}${isChief ? "Equal scores" : "Tie across a boundary"}: ${[...r.tiedBibs].join(", ")}`);
+  const unlocked = shown.filter((r) => !r.locked);
+  const roleLine = shown.map((r) => ROLE_TITLE[r.role]).join(" + ");
 
   return (
-    <main className="pb-28">
-      <div className="sticky top-0 z-10 space-y-2 border-b border-gray-200 bg-white px-4 py-2">
-        <div className="flex items-center justify-between text-sm">
+    <main className="flex min-h-[100dvh] flex-col pb-16">
+      <div className="sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 truncate text-sm font-medium">
+            {view.contest.name} · {STAGE_LABELS[view.round.stage]} – {roleLine} · {view.judge?.name}
+          </p>
+          <NamesToggle names={names} onChange={setNames} />
+          {unlocked.map((r) => (
+            <SubmitButton
+              key={r.role}
+              short={multi ? `${ROLE_TITLE[r.role][0]} ` : ""}
+              label={ROLE_TITLE[r.role].toLowerCase()}
+              confirming={confirming === r.role}
+              disabled={r.problems.length > 0}
+              onClick={() => void onSubmit(r.role)}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
           <span aria-live="polite" role="status" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
             {statusText}
           </span>
           <span className="text-gray-600">
-            {scoredCount} of {sheet.dancers.length} scored
-            {view.round.yesCount !== null ? ` · Yes ${view.round.yesCount}, Alt ${view.round.altCount}` : ""}
+            Dancers: {shown.map((r) => r.sheet.dancers.length).join(" / ")} · Scored: {shown.map((r) => r.scored).join(" / ")}
+            {view.round.yesCount !== null ? ` · Yes: ${view.round.yesCount} · Alt: ${view.round.altCount}` : ""}
           </span>
         </div>
-
         {view.roles.length > 1 ? (
-          <div className="flex gap-2" role="tablist" aria-label="Role">
+          <div className="flex items-center gap-1" role="group" aria-label="Role view">
+            <Seg pressed={roleView === "both"} onClick={() => setRoleView("both")} label="Leaders and followers">
+              L+F
+            </Seg>
             {view.roles.map((r) => (
-              <button
-                key={r}
-                type="button"
-                role="tab"
-                aria-selected={r === role}
-                onClick={() => setRole(r)}
-                className={`flex-1 rounded px-3 py-1.5 text-sm font-medium ${r === role ? "bg-gray-900 text-white" : "border border-gray-300"}`}
-              >
-                {ROLE_TITLE[r]}
-                {submitted.has(r) ? " ✓" : ""}
-              </button>
+              <Seg key={r} pressed={roleView === r} onClick={() => setRoleView(r)} label={`${ROLE_TITLE[r]} only`}>
+                {ROLE_TITLE[r][0]}
+              </Seg>
             ))}
           </div>
         ) : null}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("heat")}
-            aria-pressed={mode === "heat"}
-            className={`rounded px-2 py-1 text-sm ${mode === "heat" ? "bg-gray-200 font-semibold" : ""}`}
-          >
-            Heat
-          </button>
-          {mode === "heat"
-            ? sheet.heats.map((h) => (
-                <button
-                  key={h.number}
-                  type="button"
-                  onClick={() => setHeatNumber(h.number)}
-                  aria-label={`Heat ${h.number}`}
-                  aria-pressed={heat?.number === h.number}
-                  className={`h-8 w-8 rounded text-sm ${heat?.number === h.number ? "bg-gray-900 text-white" : "border border-gray-300"}`}
-                >
-                  {h.number}
-                </button>
-              ))
-            : null}
-          <button
-            type="button"
-            onClick={() => setMode("all")}
-            aria-pressed={mode === "all"}
-            className={`ml-auto rounded px-2 py-1 text-sm ${mode === "all" ? "bg-gray-200 font-semibold" : ""}`}
-          >
-            Overall
-          </button>
+        <div className="flex gap-1 overflow-x-auto" role="group" aria-label="View">
+          {heatNumbers.map((n) => (
+            <Seg key={n} pressed={mode === "heat" && activeHeat === n} onClick={() => { setMode("heat"); setHeatNumber(n); }} label={`Heat ${n}`} className="h-9 min-w-16 flex-1">
+              Heat {n}
+            </Seg>
+          ))}
+          <Seg pressed={mode === "all"} onClick={() => setMode("all")} label="Overall" className="h-9 min-w-16 flex-1">
+            All
+          </Seg>
         </div>
-
         {/* Reserved line, so a tie message never pushes the rows around. */}
-        <p className="min-h-5 text-xs text-purple-800" aria-live="polite">
-          {tiedBibs.size > 0 ? `${isChief ? "Equal scores" : "Tie across a boundary"}: ${[...tiedBibs].join(", ")}` : ""}
+        <p className="min-h-4 text-xs text-purple-800" aria-live="polite">
+          {tieMessages.join(" · ")}
         </p>
       </div>
 
-      {locked ? (
-        <p className="mx-4 mt-3 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
-          {ROLE_TITLE[role]} submitted. Ask the organiser if you need to change a score.
+      {unlocked.some((r) => r.problems.length > 0) || submitError ? (
+        <div className="px-3 pt-2 text-xs text-gray-600">
+          {unlocked
+            .filter((r) => r.problems.length > 0)
+            .map((r) => (
+              <p key={r.role}>
+                {multi ? `${ROLE_TITLE[r.role]}: ` : ""}
+                {r.problems[0]}
+              </p>
+            ))}
+          {submitError ? (
+            <p role="alert" className="text-red-700">
+              {submitError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {multi && narrow && !hintDismissed ? (
+        <p className="mx-3 mt-3 flex items-start gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
+          <span className="flex-1">
+            Turn your phone sideways to see both roles comfortably.{" "}
+            <button type="button" onClick={() => void goLandscape()} className="underline">
+              Fullscreen landscape
+            </button>
+          </span>
+          <button type="button" aria-label="Dismiss hint" onClick={() => setHintDismissed(true)} className="px-1 text-lg leading-none">
+            ×
+          </button>
         </p>
       ) : null}
+
       {queueState.rejected ? (
-        <p role="alert" className="mx-4 mt-3 text-sm text-red-700">
+        <p role="alert" className="mx-3 mt-3 text-sm text-red-700">
           A score was not saved: {queueState.rejected.message}
         </p>
       ) : null}
 
-      {sheet.heats.length === 0 ? <p className="p-4 text-sm text-gray-600">Heats are not ready yet. Check back soon.</p> : null}
+      {heatNumbers.length === 0 ? <p className="p-4 text-sm text-gray-600">Heats are not ready yet. Check back soon.</p> : null}
 
-      <ul className="divide-y divide-gray-200" aria-label={`${ROLE_TITLE[role]} sheet`}>
-        {rows.map((row) => {
-          const score = scores.get(row.competitorId);
-          const band = BAND[row.redancer || score === undefined ? "none" : (marks.status.get(row.competitorId) ?? "none")];
-          const tied = !row.redancer && tiedBibs.has(row.bib);
+      <div className={`flex-1 ${multi ? "grid grid-cols-2 gap-x-2 px-1" : "flex flex-col"}`}>
+        {shown.map((r) => {
+          const heat = r.sheet.heats.find((h) => h.number === activeHeat);
+          const source = mode === "heat" ? (heat?.rows ?? []) : r.sheet.dancers;
+          const rows = listRows(source, listMode, {
+            key: (row) => row.bib,
+            score: (row) => scores.get(row.competitorId),
+            last: (row) => row.redancer,
+            tied: (row) => r.tiedBibs.has(row.bib)
+          });
           return (
-            <li
-              key={`${row.competitorId}-${row.redancer}`}
-              className={`flex items-center gap-2 px-2 py-1 ${row.redancer ? "bg-gray-100 text-gray-400" : band.row} ${tied ? "ring-2 ring-inset ring-purple-500" : ""}`}
-              aria-label={`Bib ${row.bib}${row.redancer ? ", redancer" : ""}`}
-            >
-              <span className="w-12 shrink-0 text-center font-mono text-lg font-bold">{row.bib}</span>
-              {row.redancer ? (
-                <span className="flex-1 text-sm">Redancer, scored in heat {sheet.dancers.find((d) => d.competitorId === row.competitorId)?.heatNumber}</span>
-              ) : (
-                <ScoreTrack
-                  label={`bib ${row.bib}`}
-                  testId={row.bib}
-                  score={score}
-                  markerClass={band.marker}
-                  locked={locked}
-                  onChange={(tenths) => setScore(row.competitorId, tenths)}
-                />
-              )}
-            </li>
+            <section key={r.role} className="flex min-w-0 flex-col">
+              {multi ? (
+                <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-gray-700">
+                  {ROLE_TITLE[r.role]}
+                  {r.locked ? " ✓" : ""} <span className="font-normal text-gray-500">{r.scored} of {r.sheet.dancers.length}</span>
+                </h2>
+              ) : null}
+              {r.locked ? (
+                <p className="mx-2 mt-3 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">
+                  {ROLE_TITLE[r.role]} submitted. Ask the organiser if you need to change a score.
+                </p>
+              ) : null}
+              <ul className="mt-1 flex flex-1 flex-col gap-1 px-1" aria-label={`${ROLE_TITLE[r.role]} sheet`}>
+                {rows.map((row) => {
+                  const score = scores.get(row.competitorId);
+                  const status = r.marks.status.get(row.competitorId) ?? "none";
+                  const tied = !row.redancer && r.tiedBibs.has(row.bib);
+                  const name = names ? nameById.get(row.competitorId) : null;
+                  return (
+                    <li
+                      key={`${row.competitorId}-${row.redancer}`}
+                      className={`flex min-h-14 rounded ${mode === "heat" ? "max-h-32 flex-1" : ""} ${tied ? "ring-2 ring-purple-500" : ""}`}
+                      aria-label={`Bib ${row.bib}${row.redancer ? ", redancer" : ""}`}
+                    >
+                      {row.redancer ? (
+                        <div className="flex w-full items-center gap-1 bg-gray-100 text-gray-400">
+                          <span className="w-12 shrink-0 text-center font-mono text-xl font-bold">{row.bib}</span>
+                          <span className="truncate text-sm">Redancer, scored in heat {r.sheet.dancers.find((d) => d.competitorId === row.competitorId)?.heatNumber}</span>
+                        </div>
+                      ) : (
+                        <ScoreTrack
+                          label={`bib ${row.bib}`}
+                          testId={row.bib}
+                          score={score}
+                          fillClass={FILL[score === undefined ? "none" : status]}
+                          locked={r.locked}
+                          lead={row.bib}
+                          onChange={(tenths) => setScore(r.role, row.competitorId, tenths)}
+                        >
+                          {name ? <span className="min-w-0 truncate">{name}</span> : null}
+                        </ScoreTrack>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           );
         })}
-      </ul>
+      </div>
 
-      {!locked ? (
-        <div className="fixed inset-x-0 bottom-0 border-t border-gray-200 bg-white px-4 py-3">
-          <div className="mx-auto max-w-3xl space-y-1">
-            {problems.length > 0 ? <p className="text-xs text-gray-600">{problems[0]}</p> : null}
-            {submitError ? (
-              <p role="alert" className="text-xs text-red-700">
-                {submitError}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              disabled={problems.length > 0}
-              onClick={() => void onSubmit()}
-              className="w-full rounded bg-gray-900 px-4 py-2.5 font-medium text-white disabled:opacity-40"
-            >
-              {confirming ? `Tap again to submit ${ROLE_TITLE[role].toLowerCase()}` : `Submit ${ROLE_TITLE[role].toLowerCase()}`}
-            </button>
-          </div>
-        </div>
-      ) : (
+      {unlocked.length === 0 ? (
         <div className="px-4 py-3">
           <button type="button" onClick={() => void onReload()} className="text-sm text-gray-600 underline">
             Refresh
           </button>
         </div>
-      )}
+      ) : null}
+      <ListModeBar mode={listMode} onChange={setListMode} />
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AccessView } from "@/data/access";
-import { buildRoleSheet, sheetMarks, submitProblems, tapToTenths } from "./judge-sheet";
+import { adjustTenths, buildRoleSheet, listRows, sortRows, sheetMarks, submitProblems, tapToTenths } from "./judge-sheet";
 
 const view = {
   competitors: [
@@ -48,5 +48,47 @@ describe("judge sheet", () => {
     const sheet = buildRoleSheet(view, "leader");
     const scores = new Map([["l1", 900], ["l2", 100], ["l3", 100]]);
     expect(submitProblems(sheet, scores, sheetMarks(sheet, scores, 1, 0), false)).toEqual([]);
+  });
+
+  it("fine-adjusts by 0.1 per 6 pixels, clamped", () => {
+    expect(adjustTenths(500, 0)).toBe(500);
+    expect(adjustTenths(500, 18)).toBe(503);
+    expect(adjustTenths(500, -13)).toBe(498);
+    expect(adjustTenths(5, -600)).toBe(0);
+    expect(adjustTenths(995, 600)).toBe(1000);
+  });
+
+  it("sorts by bib, or by score with unscored last and redancers at the very bottom", () => {
+    const rows = [
+      { bib: "10", redancer: false },
+      { bib: "2", redancer: false },
+      { bib: "3", redancer: false },
+      { bib: "1", redancer: true },
+      { bib: "4", redancer: false }
+    ];
+    const scores = new Map([["10", 300], ["3", 700], ["4", 300], ["1", 999]]);
+    const get = { key: (r: { bib: string }) => r.bib, score: (r: { bib: string }) => scores.get(r.bib), last: (r: { redancer: boolean }) => r.redancer };
+    expect(sortRows(rows, "bib", get).map((r) => r.bib)).toEqual(["2", "3", "4", "10", "1"]);
+    expect(sortRows(rows, "score", get).map((r) => r.bib)).toEqual(["3", "4", "10", "2", "1"]);
+  });
+
+  it("filters list modes: to do and conflicts skip redancers", () => {
+    const rows = [
+      { bib: "1", redancer: false },
+      { bib: "2", redancer: false },
+      { bib: "3", redancer: false },
+      { bib: "4", redancer: true }
+    ];
+    const scores = new Map([["1", 500], ["3", 500]]);
+    const get = {
+      key: (r: { bib: string }) => r.bib,
+      score: (r: { bib: string }) => scores.get(r.bib),
+      last: (r: { redancer: boolean }) => r.redancer,
+      tied: (r: { bib: string }) => r.bib === "1" || r.bib === "3" || r.bib === "4"
+    };
+    expect(listRows(rows, "all", get).map((r) => r.bib)).toEqual(["1", "2", "3", "4"]);
+    expect(listRows(rows, "ranked", get).map((r) => r.bib)).toEqual(["1", "3", "2", "4"]);
+    expect(listRows(rows, "todo", get).map((r) => r.bib)).toEqual(["2"]);
+    expect(listRows(rows, "conflicts", get).map((r) => r.bib)).toEqual(["1", "3"]);
   });
 });

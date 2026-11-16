@@ -33,8 +33,8 @@ To sign in again without making a new contest, run `npm run signin -- you@exampl
 Open each private link in a different browser or a private window, so they don't share a sign-in.
 
 1. **Organiser:** look over the competitors, the panel and the heats. The progress section shows who has submitted.
-2. **Judges:** double tap the track to score, double tap again to clear, and use the 0.1 nudges. Switch between the heat and overall views. Turn the network off in the browser's developer tools, keep scoring, then turn it back on. The scores should still save. Submit when every dancer has a score.
-3. **Chief judge:** score both roles and submit. Then, on "Counts and cut", choose how many go through and decide each role.
+2. **Judges:** each dancer is one wide bar that fills from the left as the score rises. Double tap the bar to set the score where you tapped; double tap somewhere else to replace it. To break a tie, press and hold the bar for half a second until it vibrates and gets a blue ring, then drag sideways: 0.1 per few pixels, saved when you let go. A Clear button appears at the right while adjusting. The top tabs pick a heat or All; the bottom tabs list All (bib order), Ranked (highest first), To do (unscored only) or Conflicts (tied rows only). Submit with the green Done button at the top right (tap twice). The Names toggle is remembered on that device. Arrow keys nudge a focused bar by 0.1. Turn the network off in the browser's developer tools, keep scoring, then turn it back on. The scores should still save. Submit when every dancer has a score.
+3. **Chief judge:** choose L+F (leaders and followers side by side, best in landscape or on a wide screen), L or F, score both roles and submit. Then, on "Counts and cut", choose how many go through and decide each role.
 4. **Emcee:** the callbacks and alternates appear once the chief judge decides the cuts.
 5. **Final:** on the organiser screen, open the final. Add an odd panel of judges, draw the couples and make the links. Score as each final judge, then check the results, settle any ties and publish. The emcee link for the final shows the placements.
 

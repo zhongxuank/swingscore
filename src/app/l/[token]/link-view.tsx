@@ -53,7 +53,7 @@ export function LinkView({ token }: { token: string }) {
 
   const { view } = state;
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className={`mx-auto ${view.judge?.isChief ? "max-w-6xl" : "max-w-3xl"}`}>
       <header className="border-b border-gray-200 px-4 py-3">
         <p className="text-xs text-gray-500">
           {view.contest.name} · {STAGE_LABELS[view.round.stage]}
