@@ -65,7 +65,7 @@ describe.skipIf(!live)("private links (live)", { timeout: 60_000 }, () => {
     const { store, prelim, lee, emcee, final } = await setUp();
     const view = await access().load(lee);
     expect(view).toMatchObject({ kind: "judge", round: { id: prelim.id, stage: "prelim" }, judge: { name: "Lee" }, roles: ["leader"] });
-    expect(view!.competitors.map((c) => [c.bib, c.name])).toEqual(expect.arrayContaining([["1", ""], ["2", ""]]));
+    expect(view!.competitors.map((c) => [c.bib, c.name])).toEqual(expect.arrayContaining([["1", "Ann"], ["2", "Al"]]));
     expect(view!.competitors).toHaveLength(2);
     expect(view!.heats.every((slot) => slot.role === "leader")).toBe(true);
 
