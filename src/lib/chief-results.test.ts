@@ -54,6 +54,16 @@ describe("chief judge results", () => {
     expect(roleResults(counting, data, "leader", 1, 0).rows[0]).toMatchObject({ bib: "3", pointsX100: 2000 });
   });
 
+  it("never waits for or counts a practice judge", () => {
+    const withMock: RoundScores["judges"] = [...judges, { id: "mock", name: "Pat", assignment: "leaders", isChief: false, isMock: true }];
+    const real = [...sheet("j1", { "1": 900, "2": 800, "3": 100, "4": 50 }), ...sheet("j2", { "2": 900, "1": 800, "3": 100, "4": 50 }), ...sheet("cj", { "1": 700, "2": 750, "3": 400, "4": 300 })];
+    const submissions = judges.map((j) => ({ judgeId: j.id, role: "leader" as const }));
+    const base = roleResults(view, { judges, submissions, scores: real, cuts: [] }, "leader", 1, 2);
+    const mocked = roleResults(view, { judges: withMock, submissions, scores: [...real, ...sheet("mock", { "4": 1000, "3": 990 })], cuts: [] }, "leader", 1, 2);
+    expect(mocked.waiting).toEqual([]);
+    expect(mocked.rows).toEqual(base.rows);
+  });
+
   it("reports a tie across the cut", () => {
     const data: RoundScores = { judges, submissions: [], scores: [...sheet("j1", { "1": 900 }), ...sheet("j2", { "2": 900 })], cuts: [] };
     expect(roleResults(view, data, "leader", 1, 0).cutTie).toEqual(["1", "2"]);

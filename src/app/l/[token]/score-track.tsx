@@ -13,7 +13,8 @@ const CLEAR_VISIBLE_MS = 5000;
  * One row's scoring control: a full-width bar filled from the left up to the score.
  * Double tap sets the score where you tapped (replacing any score). Press and hold, then drag sideways,
  * to fine-adjust by 0.1 per few pixels; a Clear button then appears. Arrow keys nudge by 0.1.
- * `children` is the left-hand text (bib, name); `label` names the row for screen readers and tests.
+ * The bib (`lead`) sits inside the bar at the left in dark grey, with the name (`children`) under it or beside it,
+ * so the bar takes the whole row. `label` names the row for screen readers and tests.
  */
 export function ScoreTrack({
   label,
@@ -23,6 +24,7 @@ export function ScoreTrack({
   locked,
   onChange,
   lead,
+  nameBeside = false,
   children
 }: {
   label: string;
@@ -32,9 +34,11 @@ export function ScoreTrack({
   fillClass: string;
   locked: boolean;
   onChange: (tenths: number | null) => void;
-  /** Sits in a narrow column left of the bar (the bib or couple number). */
+  /** The bib or couple number, inside the bar at the left. */
   lead?: ReactNode;
-  /** Inside the bar, top left (the name). */
+  /** Put the name beside the bib instead of under it (the chief judge's two-column view). */
+  nameBeside?: boolean;
+  /** The name, next to the bib. */
   children?: ReactNode;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
@@ -184,9 +188,7 @@ export function ScoreTrack({
   }
 
   return (
-    <div className="flex w-full items-stretch gap-1">
-      <span className="flex w-12 shrink-0 items-center justify-center font-mono text-xl font-bold">{lead}</span>
-      <div className="relative flex min-w-0 flex-1">
+    <div className="relative flex w-full min-w-0">
       <div
         ref={barRef}
         data-testid={`track-${testId}`}
@@ -204,7 +206,7 @@ export function ScoreTrack({
         onPointerCancel={onPointerCancel}
         onContextMenu={(event) => event.preventDefault()}
         onKeyDown={onKeyDown}
-        className={`relative flex min-h-14 w-full select-none items-stretch gap-2 overflow-hidden rounded border bg-white px-3 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+        className={`relative flex min-h-14 w-full select-none items-stretch gap-2 overflow-hidden rounded border bg-white px-2.5 outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
           adjusting ? "border-blue-600 ring-2 ring-blue-500" : "border-gray-300"
         } ${locked ? "" : "cursor-pointer"}`}
         style={{ touchAction: "pan-y", WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
@@ -215,7 +217,18 @@ export function ScoreTrack({
         {[25, 50, 75].map((pct) => (
           <div key={pct} className="pointer-events-none absolute inset-y-0 border-l border-gray-400/40" style={{ left: `${pct}%` }} />
         ))}
-        <div className="pointer-events-none relative flex min-w-0 flex-1 items-start gap-2 pt-1 text-sm text-gray-800">{children}</div>
+        <div
+          className={`pointer-events-none relative flex min-w-0 flex-1 text-gray-600 ${
+            nameBeside ? "items-center gap-2" : "flex-col justify-center"
+          }`}
+        >
+          {lead !== undefined ? (
+            <span className="shrink-0 font-mono text-2xl font-bold leading-none tabular-nums" data-testid={`bib-${testId}`}>
+              {lead}
+            </span>
+          ) : null}
+          {children ? <span className={`flex min-w-0 items-center gap-2 text-sm leading-tight ${nameBeside ? "" : "mt-0.5"}`}>{children}</span> : null}
+        </div>
         <span
           className={`pointer-events-none relative self-center shrink-0 font-mono text-xl font-semibold tabular-nums ${showClear && !locked ? "mr-16" : ""}`}
           data-testid={`score-${testId}`}
@@ -237,7 +250,6 @@ export function ScoreTrack({
           Clear
         </button>
       ) : null}
-      </div>
     </div>
   );
 }

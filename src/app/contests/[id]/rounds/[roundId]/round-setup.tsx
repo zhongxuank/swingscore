@@ -11,6 +11,7 @@ import { CouplesSection } from "./couples-section";
 import { FinalResultsSection } from "./final-results-section";
 import { ProgressSection } from "./progress-section";
 import { HeatsSection } from "./heats-section";
+import { NextRoundSection } from "./next-round-section";
 import { PanelSection } from "./panel-section";
 import { RoundSettingsForm } from "./round-settings-form";
 
@@ -76,6 +77,7 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
       {round.kind === "callback" ? <HeatsSection round={round} /> : <CouplesSection round={round} />}
       <ProgressSection round={round} judges={judges} />
       {round.kind === "callback" ? <CallbackResultsSection round={round} /> : <FinalResultsSection round={round} judges={judges} />}
+      {round.kind === "callback" ? <NextRoundSection round={round} /> : null}
     </div>
   );
 }

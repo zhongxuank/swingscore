@@ -41,6 +41,7 @@ interface JudgeRow {
   name: string;
   assignment: JudgeAssignment;
   is_chief: boolean;
+  is_mock: boolean;
 }
 
 interface HeatSlotRow {
@@ -63,10 +64,10 @@ const LINK_COLUMNS = "id, round_id, kind, judge_id, created_at";
 const toLink = (row: LinkRow): AccessLinkInfo => ({ id: row.id, roundId: row.round_id, kind: row.kind, judgeId: row.judge_id, createdAt: row.created_at });
 
 const COMPETITOR_COLUMNS = "id, contest_id, bib, role, name";
-const JUDGE_COLUMNS = "id, round_id, name, assignment, is_chief";
+const JUDGE_COLUMNS = "id, round_id, name, assignment, is_chief, is_mock";
 
 const toCompetitor = (row: CompetitorRow): Competitor => ({ id: row.id, contestId: row.contest_id, bib: row.bib, role: row.role, name: row.name });
-const toJudge = (row: JudgeRow): RoundJudge => ({ id: row.id, roundId: row.round_id, name: row.name, assignment: row.assignment, isChief: row.is_chief });
+const toJudge = (row: JudgeRow): RoundJudge => ({ id: row.id, roundId: row.round_id, name: row.name, assignment: row.assignment, isChief: row.is_chief, isMock: row.is_mock });
 const toSlotRecord = (row: HeatSlotRow): HeatSlotRecord => ({
   role: row.role,
   heatNumber: row.heat_number,
@@ -286,7 +287,7 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
     async addJudge(roundId, judge) {
       await fetchRound(roundId);
       const isChief = judge.isChief ?? false;
-      const row = { round_id: roundId, name: cleanJudgeName(judge.name), assignment: isChief ? "both" : judge.assignment, is_chief: isChief };
+      const row = { round_id: roundId, name: cleanJudgeName(judge.name), assignment: isChief ? "both" : judge.assignment, is_chief: isChief, is_mock: !isChief && (judge.isMock ?? false) };
       return toJudge(unwrap(await judgeTable().insert(row).select(JUDGE_COLUMNS).single<JudgeRow>(), "Judge"));
     },
 
@@ -309,6 +310,7 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
       const judge = await fetchJudge(id);
       const isChief = changes.isChief ?? judge.isChief;
       const patch: Partial<JudgeRow> = { is_chief: isChief, assignment: isChief ? "both" : (changes.assignment ?? judge.assignment) };
+      if (isChief) patch.is_mock = false;
       if (changes.name !== undefined) patch.name = cleanJudgeName(changes.name);
       return toJudge(unwrap(await judgeTable().update(patch).eq("id", id).select(JUDGE_COLUMNS).single<JudgeRow>(), `Judge ${id}`));
     },

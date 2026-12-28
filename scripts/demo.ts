@@ -76,7 +76,6 @@ async function makeDemo(address: string) {
   const stamp = new Date().toLocaleString("en-SG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const contest = await store.createContest(`Demo Jack & Jill (${stamp})`);
   const prelim = await store.addRound(contest.id, "prelim");
-  const final = await store.addRound(contest.id, "final");
 
   const leaders = LEADERS.map((_, i) => String(i + 1));
   const followers = FOLLOWERS.map((_, i) => String(101 + i));
@@ -111,14 +110,12 @@ async function makeDemo(address: string) {
   const lines = [
     `Demo contest: ${contest.name}`,
     `12 leaders (bibs 1 to 12) and 12 followers (bibs 101 to 112), 5 per heat, 6 Yes and 2 Alternates per judge.`,
-    `The final is added but empty: set its panel and couples on the organiser screens after the cut.`,
+    `After the chief judge decides the cut, the prelim page offers the next step: the Final or another round of heats.`,
     "",
     `Organiser (signs you in, works once): ${organiserLink}`,
     "",
     "Prelim private links (open each in a different browser, a private window or a phone on the same Wi-Fi):",
-    ...links.map(([who, link]) => `  ${who}: ${link}`),
-    "",
-    `Final round id: ${final.id}`
+    ...links.map(([who, link]) => `  ${who}: ${link}`)
   ];
   return lines;
 }

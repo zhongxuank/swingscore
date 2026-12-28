@@ -124,7 +124,10 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
       const round = await store.addRound(contest.id, "prelim");
       await store.addJudge(round.id, { name: "Lee", assignment: "leaders" });
       const chief = await store.addJudge(round.id, { name: " Cat ", assignment: "leaders", isChief: true });
-      expect(chief).toMatchObject({ name: "Cat", assignment: "both", isChief: true });
+      expect(chief).toMatchObject({ name: "Cat", assignment: "both", isChief: true, isMock: false });
+      const practice = await store.addJudge(round.id, { name: "Pat", assignment: "leaders", isMock: true });
+      expect(practice).toMatchObject({ isMock: true, isChief: false });
+      await store.removeJudge(practice.id);
       await expect(store.addJudge(round.id, { name: "Two", assignment: "both", isChief: true })).rejects.toMatchObject({ code: "invalid" });
       await expect(store.addJudge(round.id, { name: "  ", assignment: "followers" })).rejects.toMatchObject({ code: "invalid" });
 

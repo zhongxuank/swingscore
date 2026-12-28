@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { validatePanel, type Panel } from "@/core/panel";
+import { STAGE_LABELS } from "@/core/round-rules";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import type { JudgeAssignment, Round, RoundJudge } from "@/data/types";
 import { LinksSection } from "./links-section";
@@ -11,7 +12,7 @@ const ASSIGNMENT_LABELS: Record<JudgeAssignment, string> = { leaders: "Leaders",
 function toPanel(round: Round, judges: RoundJudge[]): Panel {
   const chief = judges.find((judge) => judge.isChief);
   return {
-    judges: judges.filter((judge) => !judge.isChief).map(({ id, name, assignment }) => ({ id, name, assignment })),
+    judges: judges.filter((judge) => !judge.isChief).map(({ id, name, assignment, isMock }) => ({ id, name, assignment, isMock })),
     chiefJudge: chief ? { name: chief.name } : null,
     chiefJudgeCounts: round.chiefJudgeCounts
   };
@@ -23,6 +24,9 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
   const [name, setName] = useState("");
   const [assignment, setAssignment] = useState<JudgeAssignment>("leaders");
   const [chiefName, setChiefName] = useState("");
+  const [practice, setPractice] = useState(false);
+  const [previous, setPrevious] = useState<Round | null>(null);
+  const [copyNote, setCopyNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isCallback = round.kind === "callback";
 
@@ -40,6 +44,39 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (round.position === 1) return;
+    store
+      .listRounds(round.contestId)
+      .then((rounds) => setPrevious(rounds.find((r) => r.position === round.position - 1) ?? null))
+      .catch(() => setPrevious(null));
+  }, [store, round.contestId, round.position]);
+
+  /**
+   * Adds the previous round's panel to this one, skipping names already here. In a final everyone judges couples,
+   * so leader and follower judges become "both"; the organiser then trims or adds to reach an odd panel.
+   */
+  function copyPanel() {
+    if (!previous || !judges) return;
+    setCopyNote(null);
+    void run(async () => {
+      const source = await store.listJudges(previous.id);
+      const here = new Set(judges.map((j) => j.name.trim().toLowerCase()));
+      let added = 0;
+      for (const judge of source) {
+        if (here.has(judge.name.trim().toLowerCase())) continue;
+        if (judge.isChief) {
+          if (judges.some((j) => j.isChief)) continue;
+          await store.addJudge(round.id, { name: judge.name, assignment: "both", isChief: true });
+        } else {
+          await store.addJudge(round.id, { name: judge.name, assignment: isCallback ? judge.assignment : "both", isMock: judge.isMock });
+        }
+        added += 1;
+      }
+      setCopyNote(added === 0 ? "Everyone on that panel is already here." : `Copied ${added} from the ${STAGE_LABELS[previous.stage]}. Check the panel below.`);
+    });
+  }
+
   async function run(action: () => Promise<unknown>) {
     setError(null);
     try {
@@ -53,8 +90,9 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
   function onAddJudge(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void run(async () => {
-      await store.addJudge(round.id, { name, assignment: isCallback ? assignment : "both" });
+      await store.addJudge(round.id, { name, assignment: isCallback ? assignment : "both", isMock: practice });
       setName("");
+      setPractice(false);
     });
   }
 
@@ -75,7 +113,15 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
   return (
     <>
     <section className="space-y-3" aria-label="Panel">
-      <h2 className="text-lg font-semibold">Panel</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">Panel</h2>
+        {previous ? (
+          <button type="button" onClick={copyPanel} className="rounded border border-gray-300 px-3 py-1 text-sm">
+            Copy panel from {STAGE_LABELS[previous.stage]}
+          </button>
+        ) : null}
+      </div>
+      {copyNote ? <p className="text-sm text-gray-700">{copyNote}</p> : null}
 
       <div className="rounded border border-gray-200 p-3">
         <h3 className="text-sm font-semibold">Chief judge</h3>
@@ -113,7 +159,10 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
         <ul className="mt-1 divide-y divide-gray-100 text-sm">
           {others.map((judge) => (
             <li key={judge.id} className="flex items-center justify-between gap-2 py-1.5">
-              <span>{judge.name}</span>
+              <span>
+                {judge.name}
+                {judge.isMock ? <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">Practice, never counts</span> : null}
+              </span>
               <span className="flex items-center gap-3">
                 {isCallback ? (
                   <select
@@ -162,8 +211,12 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
               ))}
             </select>
           ) : null}
+          <label className="flex items-center gap-1 text-sm text-gray-700">
+            <input type="checkbox" checked={practice} onChange={(event) => setPractice(event.target.checked)} />
+            Practice
+          </label>
           <button type="submit" disabled={name.trim() === ""} className="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50">
-            Add judge
+            {practice ? "Add practice judge" : "Add judge"}
           </button>
         </form>
       </div>

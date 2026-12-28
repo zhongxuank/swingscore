@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { FinalCouple, RoundJudge } from "@/data/types";
-import { finalPlacements, tallyFinal } from "./final-results";
+import { finalPlacements, majorityTable, tallyFinal } from "./final-results";
 
 const couples: FinalCouple[] = ["a", "b", "c"].map((id, i) => ({ id, roundId: "f", number: i + 1, leaderId: `l${id}`, followerId: `f${id}` }));
-const judge = (id: string, isChief = false): RoundJudge => ({ id, roundId: "f", name: id.toUpperCase(), assignment: "both", isChief });
+const judge = (id: string, isChief = false, isMock = false): RoundJudge => ({ id, roundId: "f", name: id.toUpperCase(), assignment: "both", isChief, isMock });
 const judges = [judge("j1"), judge("j2"), judge("j3"), judge("cj", true)];
 const sheet = (judgeId: string, a: number, b: number, c: number) => [
   { judgeId, coupleId: "a", tenths: a },
@@ -27,6 +27,27 @@ describe("final tally", () => {
       { coupleId: "b", place: 2 },
       { coupleId: "c", place: 3 }
     ]);
+  });
+
+  it("never waits for, counts or checks a practice judge", () => {
+    const withMock = [...judges, judge("mock", false, true)];
+    // Nobody waits for the practice judge, and the panel is still the odd 3.
+    expect(tallyFinal(couples, withMock, [], [], false).waiting).toEqual(["J1", "J2", "J3"]);
+    const scores = [...sheet("j1", 900, 800, 700), ...sheet("j2", 800, 900, 700), ...sheet("j3", 900, 700, 800)];
+    // Unsubmitted, or with equal scores (which would block a real judge), the practice sheet changes nothing.
+    const without = tallyFinal(couples, withMock, allIn, scores, false);
+    const reversed = tallyFinal(couples, withMock, [...allIn, { judgeId: "mock", role: null, submittedAt: "" }], [...scores, ...sheet("mock", 100, 100, 900)], false);
+    expect(without.problems).toEqual([]);
+    expect(reversed.problems).toEqual([]);
+    expect(reversed.ordinals.map((o) => o.judgeId)).toEqual(["j1", "j2", "j3"]);
+    expect(finalPlacements(reversed.result!, {})).toEqual(finalPlacements(without.result!, {}));
+  });
+
+  it("builds the majority table behind the placements", () => {
+    const rows = majorityTable(["a", "b", "c"], [{ a: 1, b: 2, c: 3 }, { a: 2, b: 1, c: 3 }, { a: 1, b: 3, c: 2 }]);
+    expect(rows[0]).toEqual({ coupleId: "a", counts: [2, 3, 3], sums: [2, 4, 4], majorityAt: 1 });
+    expect(rows[1]).toEqual({ coupleId: "b", counts: [1, 2, 3], sums: [1, 3, 6], majorityAt: 2 });
+    expect(rows[2]).toEqual({ coupleId: "c", counts: [0, 1, 3], sums: [0, 2, 8], majorityAt: 3 });
   });
 
   it("needs the organiser's order for an unresolved tie", () => {

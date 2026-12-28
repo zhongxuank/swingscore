@@ -32,8 +32,10 @@ export function ProgressSection({ round, judges }: { round: Round; judges: Round
   }, [load]);
 
   const done = (judgeId: string, role: DancerRole | null) => submissions.some((s) => s.judgeId === judgeId && s.role === role);
-  const total = judges.reduce((sum, judge) => sum + sheetsFor(round, judge).length, 0);
-  const finished = judges.reduce((sum, judge) => sum + sheetsFor(round, judge).filter((role) => done(judge.id, role)).length, 0);
+  // Practice judges are listed but never hold the round up.
+  const real = judges.filter((judge) => !judge.isMock);
+  const total = real.reduce((sum, judge) => sum + sheetsFor(round, judge).length, 0);
+  const finished = real.reduce((sum, judge) => sum + sheetsFor(round, judge).filter((role) => done(judge.id, role)).length, 0);
 
   async function reopen(judgeId: string, role: DancerRole | null) {
     setError(null);
@@ -61,6 +63,7 @@ export function ProgressSection({ round, judges }: { round: Round; judges: Round
             <span>
               {judge.name}
               {judge.isChief ? <span className="text-gray-500"> (chief judge)</span> : null}
+              {judge.isMock ? <span className="text-gray-500"> (practice, never counts)</span> : null}
             </span>
             <span className="flex flex-wrap gap-2">
               {sheetsFor(round, judge).map((role) => (

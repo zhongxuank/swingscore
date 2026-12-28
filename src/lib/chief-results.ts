@@ -37,7 +37,8 @@ export function roleResults(
   const idSet = new Set(ids);
   const bibOf = new Map(dancers.map((d) => [d.competitorId, d.bib]));
 
-  const scoring = data.judges.filter((judge) => scoresRole(judge.assignment, role));
+  // Practice judges never count. The database already leaves them out; this keeps it true if it ever doesn't.
+  const scoring = data.judges.filter((judge) => !judge.isMock && scoresRole(judge.assignment, role));
   const submitted = new Set(data.submissions.filter((s) => s.role === role).map((s) => s.judgeId));
   const waiting = scoring.filter((judge) => !submitted.has(judge.id)).map((judge) => judge.name);
 

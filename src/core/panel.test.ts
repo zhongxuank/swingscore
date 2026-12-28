@@ -56,6 +56,14 @@ describe("validatePanel for a final", () => {
     expect(validatePanel("final", finalists(1))).toContain("A final needs at least 3 counted judges. It has 1.");
   });
 
+  it("leaves practice judges out of the counted total", () => {
+    const withMocks = { ...finalists(3), judges: [...finalists(3).judges, { ...judge("m1", "both"), isMock: true }] };
+    expect(validatePanel("final", withMocks)).toEqual([]);
+    const onlyMocks: Panel = { judges: [{ ...judge("m1", "leaders"), isMock: true }, judge("f1", "followers")], chiefJudge: { name: "Zee" }, chiefJudgeCounts: false };
+    expect(validatePanel("callback", onlyMocks)).toEqual(["Add at least one judge for leaders."]);
+    expect(countedJudges(onlyMocks, "leaders")).toEqual([]);
+  });
+
   it("counts the chief judge toward the odd total only when their score counts", () => {
     expect(validatePanel("final", { ...finalists(6), chiefJudgeCounts: true })).toEqual([]);
     expect(validatePanel("final", { ...finalists(5), chiefJudgeCounts: true })).toContain(
