@@ -17,7 +17,7 @@ interface Holder {
 }
 
 /** Private links for each judge, the chief judge and the emcee. A token is shown only right after it is made. */
-export function LinksSection({ round, judges }: { round: Round; judges: RoundJudge[] }) {
+export function LinksSection({ round, judges, warning = null }: { round: Round; judges: RoundJudge[]; warning?: string | null }) {
   const store = useContestStore();
   const [links, setLinks] = useState<AccessLinkInfo[]>([]);
   const [fresh, setFresh] = useState<Record<string, string>>({});
@@ -134,6 +134,11 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
           </button>
         ) : null}
       </div>
+      {warning && (shown.length > 0 || links.length > 0) ? (
+        <p role="status" className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {warning}
+        </p>
+      ) : null}
       {shown.length > 0 ? (
         <div className="space-y-1" aria-label="All links">
           <label htmlFor={`all-links-${round.id}`} className="block text-sm font-medium">

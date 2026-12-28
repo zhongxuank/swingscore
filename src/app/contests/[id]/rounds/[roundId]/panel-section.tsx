@@ -9,7 +9,7 @@ import { LinksSection } from "./links-section";
 
 const ASSIGNMENT_LABELS: Record<JudgeAssignment, string> = { leaders: "Leaders", followers: "Followers", both: "Both roles" };
 
-function toPanel(round: Round, judges: RoundJudge[]): Panel {
+export function toPanel(round: Round, judges: RoundJudge[]): Panel {
   const chief = judges.find((judge) => judge.isChief);
   return {
     judges: judges.filter((judge) => !judge.isChief).map(({ id, name, assignment, isMock }) => ({ id, name, assignment, isMock })),
@@ -18,7 +18,16 @@ function toPanel(round: Round, judges: RoundJudge[]): Panel {
   };
 }
 
-export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (judges: RoundJudge[]) => void }) {
+export function PanelSection({
+  round,
+  onJudges,
+  linksWarning
+}: {
+  round: Round;
+  onJudges?: (judges: RoundJudge[]) => void;
+  /** Shown where links are copied, for example when judges would open an empty sheet. */
+  linksWarning?: string | null;
+}) {
   const store = useContestStore();
   const [judges, setJudges] = useState<RoundJudge[] | null>(null);
   const [name, setName] = useState("");
@@ -237,7 +246,7 @@ export function PanelSection({ round, onJudges }: { round: Round; onJudges?: (ju
         <p className="text-sm text-green-700">Panel is complete.</p>
       )}
     </section>
-    <LinksSection round={round} judges={judges} />
+    <LinksSection round={round} judges={judges} warning={linksWarning ?? null} />
     </>
   );
 }

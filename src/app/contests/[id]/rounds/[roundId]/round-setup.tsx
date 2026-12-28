@@ -14,6 +14,8 @@ import { HeatsSection } from "./heats-section";
 import { NextRoundSection } from "./next-round-section";
 import { PanelSection } from "./panel-section";
 import { RoundSettingsForm } from "./round-settings-form";
+import { RoundStepsBar, useRoundFacts } from "./round-steps-bar";
+import { emptySheetWarning } from "@/lib/round-steps";
 
 export function RoundSetup({ contestId, roundId }: { contestId: string; roundId: string }) {
   const store = useContestStore();
@@ -22,6 +24,7 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [judges, setJudges] = useState<RoundJudge[]>([]);
+  const facts = useRoundFacts(round);
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +68,7 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{STAGE_LABELS[round.stage]}</h1>
       </div>
+      <RoundStepsBar facts={facts} />
 
       {error ? (
         <p role="alert" className="text-sm text-red-700">
@@ -73,7 +77,7 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
       ) : null}
 
       <RoundSettingsForm key={`${round.id}-${round.yesCount}-${round.altCount}-${round.chiefJudgeCounts}`} round={round} onSave={saveSettings} />
-      <PanelSection round={round} onJudges={setJudges} />
+      <PanelSection round={round} onJudges={setJudges} linksWarning={facts ? emptySheetWarning(facts) : null} />
       {round.kind === "callback" ? <HeatsSection round={round} contestName={contest.name} /> : <CouplesSection round={round} />}
       <ProgressSection round={round} judges={judges} />
       {round.kind === "callback" ? <CallbackResultsSection round={round} /> : <FinalResultsSection round={round} judges={judges} />}
