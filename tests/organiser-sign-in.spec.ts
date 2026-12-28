@@ -28,7 +28,6 @@ test("organiser signs in, creates a contest with a prelim, and it survives a rel
     const prelim = page.getByRole("form", { name: "Prelim settings" });
     await prelim.getByLabel("Yes per judge").fill("9");
     await prelim.getByLabel("Alternates per judge").fill("3");
-    await prelim.getByLabel("Max per heat").fill("20");
     await prelim.getByRole("button", { name: "Save round" }).click();
     await expect(page.getByRole("form", { name: "Prelim settings" }).getByRole("button", { name: "Save round" })).toBeEnabled();
 
@@ -36,7 +35,6 @@ test("organiser signs in, creates a contest with a prelim, and it survives a rel
     const reloaded = page.getByRole("form", { name: "Prelim settings" });
     await expect(reloaded.getByLabel("Yes per judge")).toHaveValue("9");
     await expect(reloaded.getByLabel("Alternates per judge")).toHaveValue("3");
-    await expect(reloaded.getByLabel("Max per heat")).toHaveValue("20");
 
     await page.goto("/contests");
     await expect(page.getByRole("link", { name: "Novice Jack & Jill" })).toBeVisible();

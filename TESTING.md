@@ -14,6 +14,10 @@
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the publishable key)
    - `SUPABASE_SERVICE_ROLE_KEY` (the secret key). It stays in this file on your computer. Git ignores the file, so never paste the key anywhere else.
 
+## Database updates
+
+Run each file in `supabase/migrations` once, in name order, in the Supabase SQL editor. The newest is `20261228110000_heat_sheet_links.sql` (the public heat list link). Run it before pulling code that uses it, or the Heats section can't load.
+
 ## Each time
 
 1. Start the app in one terminal: `npm run dev`

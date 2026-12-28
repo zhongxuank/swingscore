@@ -19,6 +19,9 @@ export interface Panel {
   chiefJudgeCounts: boolean;
 }
 
+/** Callback rounds: the fewest judges per role, not counting the chief judge or practice judges. */
+export const MIN_JUDGES_PER_ROLE = 2;
+
 const realJudges = (panel: Panel) => panel.judges.filter((judge) => !judge.isMock);
 
 /** Judges whose scores count for one role in a callback round. A chief judge who counts is in both roles. */
@@ -38,8 +41,12 @@ export function validatePanel(kind: RoundKind, panel: Panel): string[] {
   if (kind === "callback") {
     if (!panel.chiefJudge) problems.push("Add a chief judge.");
     for (const role of ["leaders", "followers"] as const) {
-      if (!realJudges(panel).some((judge) => judge.assignment === role || judge.assignment === "both")) {
-        problems.push(`Add at least one judge for ${role}.`);
+      const count = realJudges(panel).filter((judge) => judge.assignment === role || judge.assignment === "both").length;
+      if (count < MIN_JUDGES_PER_ROLE) {
+        const more = MIN_JUDGES_PER_ROLE - count;
+        problems.push(
+          `Add ${more} more judge${more === 1 ? "" : "s"} for ${role}. A prelim needs at least ${MIN_JUDGES_PER_ROLE} per role, not counting the chief judge or practice judges.`
+        );
       }
     }
     return problems;

@@ -149,7 +149,7 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
       ]);
       expect(await store.listHeats(round.id)).toEqual([]);
 
-      const heats = buildHeats({ leaders: ["1", "2", "3"], followers: ["101", "102"], maxPerHeat: 2 });
+      const heats = buildHeats({ leaders: ["1", "2", "3"], followers: ["101", "102"], heatCount: 2 });
       const saved = await store.saveHeats(round.id, heats);
       const shape = (list: typeof saved) =>
         list.map((heat) => ({
@@ -159,7 +159,7 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
         }));
       expect(shape(saved)).toEqual([
         { number: 1, leaders: ["1", "2"], followers: ["101", "102"] },
-        { number: 2, leaders: ["3", "1*"], followers: ["101*", "102*"] }
+        { number: 2, leaders: ["3"], followers: ["101*"] }
       ]);
       expect(shape(await store.listHeats(round.id))).toEqual(shape(saved));
 
@@ -206,6 +206,21 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
       expect(await store.listAccessLinks(round.id)).toHaveLength(1);
       await store.removeJudge(lee.id);
       expect(await store.listAccessLinks(round.id)).toEqual([]);
+    });
+    it("makes a public heat list link that can be read back and replaced", async () => {
+      const store = await makeStore();
+      const contest = await store.createContest("Novice");
+      const round = await store.addRound(contest.id, "prelim");
+      const final = await store.addRound(contest.id, "final");
+
+      expect(await store.getHeatSheetLink(round.id)).toBeNull();
+      const first = await store.createHeatSheetLink(round.id);
+      expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(await store.getHeatSheetLink(round.id)).toBe(first);
+      const second = await store.createHeatSheetLink(round.id);
+      expect(second).not.toBe(first);
+      expect(await store.getHeatSheetLink(round.id)).toBe(second);
+      await expect(store.createHeatSheetLink(final.id)).rejects.toMatchObject({ code: "invalid" });
     });
     it("lists round entries, saves final couples in order and publishes placements", async () => {
       const store = await makeStore();

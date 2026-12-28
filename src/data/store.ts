@@ -80,6 +80,14 @@ export interface ContestStore {
   revokeAccessLink(id: string): Promise<void>;
 
   /**
+   * Callback rounds: the token of the public heat list link, or null before one is made. The link shows only heats,
+   * bibs and names, so the token is kept and can be read back.
+   */
+  getHeatSheetLink(roundId: string): Promise<string | null>;
+  /** Makes the public heat list link, replacing any earlier one, which then stops working. Returns the token. */
+  createHeatSheetLink(roundId: string): Promise<string>;
+
+  /**
    * Who dances in a round: everyone in the contest for the first round, otherwise those the chief judge sent
    * through from the round before (empty until that cut is decided). Bib order.
    */

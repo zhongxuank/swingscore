@@ -72,9 +72,9 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
         </p>
       ) : null}
 
-      <RoundSettingsForm key={`${round.id}-${round.yesCount}-${round.altCount}-${round.maxPerHeat}-${round.chiefJudgeCounts}`} round={round} onSave={saveSettings} />
+      <RoundSettingsForm key={`${round.id}-${round.yesCount}-${round.altCount}-${round.chiefJudgeCounts}`} round={round} onSave={saveSettings} />
       <PanelSection round={round} onJudges={setJudges} />
-      {round.kind === "callback" ? <HeatsSection round={round} /> : <CouplesSection round={round} />}
+      {round.kind === "callback" ? <HeatsSection round={round} contestName={contest.name} /> : <CouplesSection round={round} />}
       <ProgressSection round={round} judges={judges} />
       {round.kind === "callback" ? <CallbackResultsSection round={round} /> : <FinalResultsSection round={round} judges={judges} />}
       {round.kind === "callback" ? <NextRoundSection round={round} /> : null}

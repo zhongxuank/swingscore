@@ -368,6 +368,22 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
       await deleteOne("round_access_links", id, `Link ${id}`);
     },
 
+    async getHeatSheetLink(roundId) {
+      await fetchRound(roundId);
+      const { data, error } = await client.from("round_heat_sheet_links").select("token").eq("round_id", roundId).maybeSingle<{ token: string }>();
+      if (error) throw toStoreError(error, "Heat list link");
+      return data?.token ?? null;
+    },
+
+    async createHeatSheetLink(roundId) {
+      const round = await fetchRound(roundId);
+      if (round.kind !== "callback") throw new StoreError("invalid", "Only callback rounds have heats.");
+      const token = newAccessToken();
+      const { error } = await client.from("round_heat_sheet_links").upsert({ round_id: roundId, token, created_at: new Date().toISOString() }, { onConflict: "round_id" });
+      if (error) throw toStoreError(error, "Heat list link");
+      return token;
+    },
+
     async listRoundEntries(roundId) {
       const round = await fetchRound(roundId);
       const all = await fetchCompetitors(round.contestId);
