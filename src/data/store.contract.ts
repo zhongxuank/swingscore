@@ -158,8 +158,8 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
           followers: heat.followers.map((s) => `${s.bib}${s.redancer ? "*" : ""}`)
         }));
       expect(shape(saved)).toEqual([
-        { number: 1, leaders: ["1", "2"], followers: ["101", "102*"] },
-        { number: 2, leaders: ["3"], followers: ["102"] }
+        { number: 1, leaders: ["1", "2"], followers: ["101", "102"] },
+        { number: 2, leaders: ["3"], followers: ["101*"] }
       ]);
       expect(shape(await store.listHeats(round.id))).toEqual(shape(saved));
 

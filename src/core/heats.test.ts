@@ -1,37 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { buildHeats, checkHeatSizes, defaultHeatSizes, evenSplit, suggestedHeatCounts, type Heat } from "./heats";
+import { buildHeats, checkHeatSizes, defaultHeatSizes, evenSplit, fillSplit, heatCountProblem, suggestedHeatCounts, type Heat } from "./heats";
 
 const bibs = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 const judged = (slots: Heat["leaders"]) => slots.filter((s) => !s.redancer).map((s) => s.bib);
 const redancers = (slots: Heat["leaders"]) => slots.filter((s) => s.redancer).map((s) => s.bib);
 
-describe("evenSplit and suggestedHeatCounts", () => {
-  it("splits evenly, earlier heats taking the extra dancer", () => {
-    expect(evenSplit(13, 2)).toEqual([7, 6]);
-    expect(evenSplit(12, 2)).toEqual([6, 6]);
+describe("splits and heat counts", () => {
+  it("splits evenly, or fills earlier heats first", () => {
     expect(evenSplit(70, 4)).toEqual([18, 18, 17, 17]);
+    expect(fillSplit(13, 2)).toEqual([7, 6]);
+    expect(fillSplit(13, 3)).toEqual([5, 5, 3]);
+    expect(fillSplit(70, 4)).toEqual([18, 18, 18, 16]);
+    // Filling 9 over 4 would leave the last heat empty, so it splits evenly.
+    expect(fillSplit(9, 4)).toEqual([3, 2, 2, 2]);
   });
 
-  it("offers 1 up to the larger role over 10, rounded up", () => {
+  it("offers 1 heat, then 2 up to the larger role over 10, moved up to the fewest heats that work", () => {
     expect(suggestedHeatCounts(12, 13)).toEqual([1, 2]);
+    expect(suggestedHeatCounts(5, 13)).toEqual([1, 3]);
     expect(suggestedHeatCounts(8, 6)).toEqual([1]);
     expect(suggestedHeatCounts(0, 0)).toEqual([1]);
     expect(suggestedHeatCounts(70, 80)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
+
+  it("refuses more of one role in a heat than the other role has", () => {
+    expect(heatCountProblem(5, 13, 2)).toBe("With 5 leaders, a heat can hold at most 5 followers, so use 1 heat or at least 3.");
+    expect(heatCountProblem(5, 13, 1)).toBeNull();
+    expect(heatCountProblem(5, 13, 3)).toBeNull();
+    expect(() => buildHeats({ leaders: bibs(1, 5), followers: bibs(101, 113), heatCount: 2 })).toThrow(/at least 3/);
+    expect(checkHeatSizes({ leaders: [5, 0], followers: [7, 6] }, 2, 5, 13)).toEqual([
+      "Heat 1 has 7 followers, but there are only 5 leaders to dance with them.",
+      "Heat 2 has 6 followers, but there are only 5 leaders to dance with them."
+    ]);
+  });
 });
 
 describe("defaultHeatSizes", () => {
-  it("fills the earlier heats for both roles and leaves the shortfall to the last heat", () => {
-    expect(defaultHeatSizes(12, 13, 2)).toEqual({ sizes: { leaders: [7, 5], followers: [7, 6] }, evenlySplit: null });
-    expect(defaultHeatSizes(70, 80, 4)).toEqual({ sizes: { leaders: [20, 20, 20, 10], followers: [20, 20, 20, 20] }, evenlySplit: null });
-    expect(defaultHeatSizes(13, 12, 3).sizes).toEqual({ leaders: [5, 4, 4], followers: [5, 4, 3] });
-    expect(defaultHeatSizes(12, 12, 2)).toEqual({ sizes: { leaders: [6, 6], followers: [6, 6] }, evenlySplit: null });
+  it("fills the earlier heats for both roles, so the smaller role's redancers come after their own heat", () => {
+    expect(defaultHeatSizes(12, 13, 2)).toEqual({ leaders: [7, 5], followers: [7, 6] });
+    expect(defaultHeatSizes(70, 80, 4)).toEqual({ leaders: [20, 20, 20, 10], followers: [20, 20, 20, 20] });
+    expect(defaultHeatSizes(12, 12, 2)).toEqual({ leaders: [6, 6], followers: [6, 6] });
+    expect(defaultHeatSizes(5, 13, 1)).toEqual({ leaders: [5], followers: [13] });
   });
 
-  it("splits a role evenly when it is too small to fill the earlier heats and keep someone for the last", () => {
-    expect(defaultHeatSizes(5, 13, 2)).toEqual({ sizes: { leaders: [3, 2], followers: [7, 6] }, evenlySplit: "leaders" });
-    expect(defaultHeatSizes(13, 7, 2)).toEqual({ sizes: { leaders: [7, 6], followers: [4, 3] }, evenlySplit: "followers" });
-    expect(defaultHeatSizes(5, 13, 1)).toEqual({ sizes: { leaders: [5], followers: [13] }, evenlySplit: null });
+  it("leaves later heats to redancers when the smaller role runs out", () => {
+    expect(defaultHeatSizes(5, 13, 3)).toEqual({ leaders: [5, 0, 0], followers: [5, 5, 3] });
+    expect(defaultHeatSizes(7, 13, 2)).toEqual({ leaders: [7, 0], followers: [7, 6] });
   });
 });
 
@@ -60,10 +74,17 @@ describe("buildHeats by number of heats", () => {
     expect(redancers(heats[3].leaders)).toEqual(bibs(1, 15));
   });
 
-  it("falls back to redancers in each short heat when the smaller role can't fill the earlier heats", () => {
-    const heats = buildHeats({ leaders: bibs(1, 5), followers: bibs(101, 113), heatCount: 2 });
-    expect(heats.map((h) => judged(h.leaders).length)).toEqual([3, 2]);
-    expect(heats.map((h) => h.leaders.length)).toEqual([5, 5]);
+  it("5 leaders and 13 followers in 3 heats: all leaders judged in heat 1, redancers in heats 2 and 3", () => {
+    const heats = buildHeats({ leaders: bibs(1, 5), followers: bibs(101, 113), heatCount: 3 });
+    expect(heats.map((h) => judged(h.followers).length)).toEqual([5, 5, 3]);
+    expect(heats.map((h) => judged(h.leaders))).toEqual([bibs(1, 5), [], []]);
+    expect(heats.map((h) => redancers(h.leaders))).toEqual([[], bibs(1, 5), bibs(1, 3)]);
+  });
+
+  it("7 leaders and 13 followers in 2 heats: heat 2's leaders are all redancers", () => {
+    const heats = buildHeats({ leaders: bibs(1, 7), followers: bibs(101, 113), heatCount: 2 });
+    expect(judged(heats[1].leaders)).toEqual([]);
+    expect(redancers(heats[1].leaders)).toEqual(bibs(1, 6));
   });
 
   it("never tops up the role that already has more dancers in a heat", () => {

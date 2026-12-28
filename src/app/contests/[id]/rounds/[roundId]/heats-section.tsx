@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { buildHeats, checkHeatSizes, defaultHeatSizes, suggestedHeatCounts, type Heat, type HeatSizes } from "@/core/heats";
+import { buildHeats, checkHeatSizes, defaultHeatSizes, heatCountProblem, suggestedHeatCounts, type Heat, type HeatSizes } from "@/core/heats";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import { heatSheetPath } from "@/data/heat-sheet-access";
 import type { Competitor, Round, SavedHeat } from "@/data/types";
@@ -87,14 +87,11 @@ export function HeatsSection({ round, contestName }: { round: Round; contestName
     : null;
   const linkUrl = linkToken && typeof window !== "undefined" ? `${window.location.origin}${heatSheetPath(linkToken)}` : null;
 
-  const fallback =
-    heatCount && sizes && JSON.stringify(sizes) === JSON.stringify(defaultHeatSizes(leaders.length, followers.length, heatCount).sizes)
-      ? defaultHeatSizes(leaders.length, followers.length, heatCount).evenlySplit
-      : null;
+  const countProblem = heatCount ? heatCountProblem(leaders.length, followers.length, heatCount) : null;
 
   function choose(count: number) {
     setHeatCount(count);
-    setSizes(defaultHeatSizes(leaders.length, followers.length, count).sizes);
+    setSizes(defaultHeatSizes(leaders.length, followers.length, count));
   }
 
   function setSize(role: keyof HeatSizes, index: number, value: string) {
@@ -233,21 +230,16 @@ export function HeatsSection({ round, contestName }: { round: Round; contestName
                   })}
                 </tbody>
               </table>
-              {sizeProblems.length > 0 ? (
+              {countProblem ? <p className="text-sm text-red-700">{countProblem}</p> : null}
+              {!countProblem && sizeProblems.length > 0 ? (
                 <ul className="list-disc pl-5 text-sm text-red-700" aria-label="Heat size problems">
                   {sizeProblems.map((problem) => (
                     <li key={problem}>{problem}</li>
                   ))}
                 </ul>
               ) : null}
-              {fallback ? (
-                <p className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  There are too few {fallback} to fill the earlier heats, so the {fallback} are spread evenly and get redancers in every heat
-                  that is short. Change the numbers if you want it another way.
-                </p>
-              ) : null}
               <p className="text-xs text-gray-500">
-                {fallback ? "" : "Earlier heats fill up, so redancers are only in the last heat. "}Change a number to move dancers between heats. Only the role
+                Earlier heats fill up first, so redancers only dance after their own heat. Change a number to move dancers between heats. Only the role
                 with fewer dancers in a heat gets redancers, and one heat never does.
               </p>
               <div className="flex flex-wrap items-center gap-2">

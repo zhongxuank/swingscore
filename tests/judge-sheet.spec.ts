@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { buildHeats } from "../src/core/heats";
 import { createOrganiser, liveDisabled, signIn } from "./live";
 
 /*
@@ -20,7 +19,12 @@ async function setUpRound() {
     { bib: "3", role: "leader" },
     { bib: "101", role: "follower", name: "Bo" }
   ]);
-  await store.saveHeats(round.id, buildHeats({ leaders: ["1", "2", "3"], followers: ["101"], maxPerHeat: 2 }));
+  // Written out by hand, so the sheet has a leader redancer whatever the default heat split does.
+  const slot = (bib: string, redancer = false) => ({ bib, redancer });
+  await store.saveHeats(round.id, [
+    { number: 1, leaders: [slot("1"), slot("2")], followers: [slot("101")] },
+    { number: 2, leaders: [slot("3"), slot("1", true)], followers: [] }
+  ]);
   const lee = await store.addJudge(round.id, { name: "Lee", assignment: "leaders" });
   const cat = await store.addJudge(round.id, { name: "Cat", assignment: "both", isChief: true });
   return { organiser, store, contest, round, lee, cat };
