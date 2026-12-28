@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MarkStatus } from "@/core/callback";
 import { MAX_SCORE } from "@/core/score";
 import { useAccessStore } from "@/components/use-access";
@@ -9,7 +9,8 @@ import type { DancerRole } from "@/data/types";
 import { buildRoleSheet, listRows, sheetMarks, submitProblems, type ListMode } from "@/lib/judge-sheet";
 import { createScoreQueue, type QueueState } from "@/lib/score-queue";
 import { STAGE_LABELS } from "@/core/round-rules";
-import { ListModeBar, NamesToggle, Seg, SubmitButton, useShowNames } from "./sheet-controls";
+import { ListModeBar, ListModeSegs, NamesToggle, Seg, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
+import { HomeScreenHint } from "./home-screen-hint";
 import { ScoreTrack } from "./score-track";
 
 const FILL: Record<MarkStatus | "none", string> = { yes: "bg-green-200", alt: "bg-yellow-200", no: "bg-red-200", none: "bg-gray-200" };
@@ -46,7 +47,7 @@ function defaultRoleView(view: AccessView): RoleView {
 
 const isNarrowPortrait = () => window.innerWidth < 640 && window.innerHeight > window.innerWidth;
 
-export function JudgeSheet({ token, view, onReload }: { token: string; view: AccessView; onReload: () => Promise<void> }) {
+export function JudgeSheet({ token, view, onReload, tabs }: { token: string; view: AccessView; onReload: () => Promise<void>; tabs?: ReactNode }) {
   const access = useAccessStore();
   const [roleView, setRoleView] = useState<RoleView>(() => defaultRoleView(view));
   const [mode, setMode] = useState<"heat" | "all">("heat");
@@ -60,6 +61,8 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [hintDismissed, setHintDismissed] = useState(false);
+  const compact = useCompact();
+  const hidden = useHideOnScroll();
   const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
   const lastChange = useRef(0);
 
@@ -165,81 +168,130 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
     .filter((r) => r.tiedBibs.size > 0)
     .map((r) => `${multi ? `${ROLE_TITLE[r.role]}: ` : ""}${isChief ? "Equal scores" : "Tie across a boundary"}: ${[...r.tiedBibs].join(", ")}`);
   const unlocked = shown.filter((r) => !r.locked);
+  const problemMessages = unlocked.filter((r) => r.problems.length > 0).map((r) => `${multi ? `${ROLE_TITLE[r.role]}: ` : ""}${r.problems[0]}`);
   const roleLine = shown.map((r) => ROLE_TITLE[r.role]).join(" + ");
+  const countsText = `Dancers: ${shown.map((r) => r.sheet.dancers.length).join(" / ")} · Scored: ${shown.map((r) => r.scored).join(" / ")}${
+    view.round.yesCount !== null ? ` · Yes: ${view.round.yesCount} · Alt: ${view.round.altCount}` : ""
+  }`;
+
+  const status = (
+    <span aria-live="polite" role="status" className={`shrink-0 ${queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}`}>
+      {statusText}
+    </span>
+  );
+  const namesToggle = <NamesToggle names={names} onChange={setNames} short={compact} />;
+  const listSegs = <ListModeSegs mode={listMode} onChange={setListMode} />;
+  const twoRoles = view.roles.length > 1;
+  const submits = unlocked.map((r) => (
+    <SubmitButton
+      key={r.role}
+      short={multi ? `${ROLE_TITLE[r.role][0]} ` : ""}
+      label={ROLE_TITLE[r.role].toLowerCase()}
+      confirming={confirming === r.role}
+      disabled={r.problems.length > 0}
+      onClick={() => void onSubmit(r.role)}
+    />
+  ));
+  const roleSegs =
+    view.roles.length > 1 ? (
+      <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Role view">
+        <Seg pressed={roleView === "both"} onClick={() => setRoleView("both")} label="Leaders and followers" className={compact ? "px-2" : ""}>
+          L+F
+        </Seg>
+        {view.roles.map((r) => (
+          <Seg key={r} pressed={roleView === r} onClick={() => setRoleView(r)} label={`${ROLE_TITLE[r]} only`} className={compact ? "px-2" : ""}>
+            {ROLE_TITLE[r][0]}
+          </Seg>
+        ))}
+      </div>
+    ) : null;
+  const heatSegs = (
+    <div className={`flex min-w-0 gap-1 overflow-x-auto ${compact ? "" : "flex-1"}`} role="group" aria-label="View">
+      {heatNumbers.map((n) => (
+        <Seg
+          key={n}
+          pressed={mode === "heat" && activeHeat === n}
+          onClick={() => {
+            setMode("heat");
+            setHeatNumber(n);
+          }}
+          label={`Heat ${n}`}
+          className={compact ? "px-2" : "h-9 min-w-14 flex-1 px-2"}
+        >
+          {compact ? `H${n}` : `Heat ${n}`}
+        </Seg>
+      ))}
+      <Seg pressed={mode === "all"} onClick={() => setMode("all")} label="Overall" className={compact ? "px-2" : "h-9 min-w-14 flex-1 px-2"}>
+        All
+      </Seg>
+    </div>
+  );
+  // One line for ties and what still blocks Done. It always keeps its height, so the rows never jump.
+  const notes = [...tieMessages, ...problemMessages].join(" · ");
 
   return (
-    <main className="flex min-h-[100dvh] flex-col pb-16">
-      <div className="sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5">
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 truncate text-sm font-medium">
-            {view.contest.name} · {STAGE_LABELS[view.round.stage]} – {roleLine} · {view.judge?.name}
-          </p>
-          <NamesToggle names={names} onChange={setNames} />
-          {unlocked.map((r) => (
-            <SubmitButton
-              key={r.role}
-              short={multi ? `${ROLE_TITLE[r.role][0]} ` : ""}
-              label={ROLE_TITLE[r.role].toLowerCase()}
-              confirming={confirming === r.role}
-              disabled={r.problems.length > 0}
-              onClick={() => void onSubmit(r.role)}
-            />
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
-          <span aria-live="polite" role="status" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
-            {statusText}
-          </span>
-          <span className="text-gray-600">
-            Dancers: {shown.map((r) => r.sheet.dancers.length).join(" / ")} · Scored: {shown.map((r) => r.scored).join(" / ")}
-            {view.round.yesCount !== null ? ` · Yes: ${view.round.yesCount} · Alt: ${view.round.altCount}` : ""}
-          </span>
-        </div>
-        {view.roles.length > 1 ? (
-          <div className="flex items-center gap-1" role="group" aria-label="Role view">
-            <Seg pressed={roleView === "both"} onClick={() => setRoleView("both")} label="Leaders and followers">
-              L+F
-            </Seg>
-            {view.roles.map((r) => (
-              <Seg key={r} pressed={roleView === r} onClick={() => setRoleView(r)} label={`${ROLE_TITLE[r]} only`}>
-                {ROLE_TITLE[r][0]}
-              </Seg>
-            ))}
-          </div>
-        ) : null}
-        <div className="flex gap-1 overflow-x-auto" role="group" aria-label="View">
-          {heatNumbers.map((n) => (
-            <Seg key={n} pressed={mode === "heat" && activeHeat === n} onClick={() => { setMode("heat"); setHeatNumber(n); }} label={`Heat ${n}`} className="h-9 min-w-16 flex-1">
-              Heat {n}
-            </Seg>
-          ))}
-          <Seg pressed={mode === "all"} onClick={() => setMode("all")} label="Overall" className="h-9 min-w-16 flex-1">
-            All
-          </Seg>
-        </div>
-        {/* Reserved line, so a tie message never pushes the rows around. */}
-        <p className="min-h-4 text-xs text-purple-800" aria-live="polite">
-          {tieMessages.join(" · ")}
-        </p>
+    <main className={`flex min-h-[100dvh] flex-col ${compact ? "pb-2" : "pb-16"}`}>
+      <div
+        className={`sticky top-0 z-10 border-b border-gray-200 bg-white px-2 transition-transform duration-200 ${hidden ? "-translate-y-full" : ""} ${
+          compact ? "space-y-1 py-1" : "space-y-1.5 py-1.5"
+        }`}
+      >
+        {compact ? (
+          <>
+            <div className="flex items-center gap-1.5">
+              {tabs}
+              {roleSegs}
+              {heatSegs}
+              {twoRoles ? null : (
+                <>
+                  <span className="mx-0.5 h-6 border-l border-gray-300" aria-hidden />
+                  {listSegs}
+                </>
+              )}
+              <span className="flex-1" />
+              {namesToggle}
+              {submits}
+            </div>
+            <div className="flex min-h-4 items-center gap-2 text-xs">
+              {twoRoles ? listSegs : null}
+              {status}
+              <p className="min-w-0 flex-1 truncate text-right text-purple-800" aria-live="polite" title={notes}>
+                {notes || <span className="text-gray-500">{countsText}</span>}
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-2">
+              {tabs}
+              <p className="min-w-0 flex-1 truncate text-sm font-medium">
+                {view.contest.name} · {STAGE_LABELS[view.round.stage]} – {roleLine} · {view.judge?.name}
+              </p>
+              {namesToggle}
+              {submits}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-xs">
+              {status}
+              <span className="text-gray-600">{countsText}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              {roleSegs}
+              {heatSegs}
+            </div>
+            <p className="min-h-4 text-xs text-purple-800" aria-live="polite">
+              {notes}
+            </p>
+          </>
+        )}
       </div>
 
-      {unlocked.some((r) => r.problems.length > 0) || submitError ? (
-        <div className="px-3 pt-2 text-xs text-gray-600">
-          {unlocked
-            .filter((r) => r.problems.length > 0)
-            .map((r) => (
-              <p key={r.role}>
-                {multi ? `${ROLE_TITLE[r.role]}: ` : ""}
-                {r.problems[0]}
-              </p>
-            ))}
-          {submitError ? (
-            <p role="alert" className="text-red-700">
-              {submitError}
-            </p>
-          ) : null}
-        </div>
+      {submitError ? (
+        <p role="alert" className="px-3 pt-2 text-xs text-red-700">
+          {submitError}
+        </p>
       ) : null}
+
+      <HomeScreenHint />
 
       {multi && narrow && !hintDismissed ? (
         <p className="mx-3 mt-3 flex items-start gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-900">
@@ -276,7 +328,7 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
           return (
             <section key={r.role} className="flex min-w-0 flex-col">
               {multi ? (
-                <h2 className="px-2 pt-2 pb-1 text-sm font-semibold text-gray-700">
+                <h2 className={`px-2 text-sm font-semibold text-gray-700 ${compact ? "pt-1" : "pt-2 pb-1"}`}>
                   {ROLE_TITLE[r.role]}
                   {r.locked ? " ✓" : ""} <span className="font-normal text-gray-500">{r.scored} of {r.sheet.dancers.length}</span>
                 </h2>
@@ -299,8 +351,8 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
                       aria-label={`Bib ${row.bib}${row.redancer ? ", redancer" : ""}`}
                     >
                       {row.redancer ? (
-                        <div className="flex w-full items-center gap-1 bg-gray-100 text-gray-400">
-                          <span className="w-12 shrink-0 text-center font-mono text-xl font-bold">{row.bib}</span>
+                        <div className="flex w-full items-center gap-2 rounded border border-dashed border-gray-300 bg-gray-50 px-2.5 text-gray-400">
+                          <span className="shrink-0 font-mono text-2xl font-bold leading-none">{row.bib}</span>
                           <span className="truncate text-sm">Redancer, scored in heat {r.sheet.dancers.find((d) => d.competitorId === row.competitorId)?.heatNumber}</span>
                         </div>
                       ) : (
@@ -311,6 +363,7 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
                           fillClass={FILL[score === undefined ? "none" : status]}
                           locked={r.locked}
                           lead={row.bib}
+                          nameBeside={multi}
                           onChange={(tenths) => setScore(r.role, row.competitorId, tenths)}
                         >
                           {name ? <span className="min-w-0 truncate">{name}</span> : null}
@@ -332,7 +385,7 @@ export function JudgeSheet({ token, view, onReload }: { token: string; view: Acc
           </button>
         </div>
       ) : null}
-      <ListModeBar mode={listMode} onChange={setListMode} />
+      {compact ? null : <ListModeBar mode={listMode} onChange={setListMode} hidden={hidden} />}
     </main>
   );
 }

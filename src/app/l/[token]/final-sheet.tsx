@@ -7,7 +7,8 @@ import type { AccessView } from "@/data/access";
 import { createScoreQueue, type QueueState } from "@/lib/score-queue";
 import { queueStorage } from "./judge-sheet";
 import { listRows, type ListMode } from "@/lib/judge-sheet";
-import { ListModeBar, NamesToggle, SubmitButton, useShowNames } from "./sheet-controls";
+import { ListModeBar, ListModeSegs, NamesToggle, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
+import { HomeScreenHint } from "./home-screen-hint";
 import { ScoreTrack } from "./score-track";
 
 /** A final judge's sheet: one row per couple, every score different, then submit. */
@@ -22,6 +23,8 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
   const [submitError, setSubmitError] = useState<string | null>(null);
   const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
   const lastChange = useRef(0);
+  const compact = useCompact();
+  const hidden = useHideOnScroll();
 
   useEffect(() => {
     const queue = createScoreQueue({
@@ -102,8 +105,8 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
     queueState.status === "saved" ? "Saved" : queueState.status === "saving" ? "Saving…" : `Offline, ${queueState.pending.length} waiting`;
 
   return (
-    <main className="flex min-h-[100dvh] flex-col pb-16">
-      <div className="sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5">
+    <main className={`flex min-h-[100dvh] flex-col ${compact ? "pb-2" : "pb-16"}`}>
+      <div className={`sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5 transition-transform duration-200 ${hidden ? "-translate-y-full" : ""}`}>
         <div className="flex items-center gap-2">
           <p className="min-w-0 flex-1 truncate text-sm font-medium">
             {view.contest.name} · Final · {view.judge?.name}
@@ -111,11 +114,12 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
           <NamesToggle names={names} onChange={setNames} />
           {!locked ? <SubmitButton short="" label="final" confirmLabel="Tap again to submit the final" confirming={confirming} disabled={problem !== null} onClick={() => void onSubmit()} /> : null}
         </div>
-        <div className="flex items-center justify-between text-xs">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          {compact ? <ListModeSegs mode={listMode} onChange={setListMode} /> : null}
           <span role="status" aria-live="polite" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
             {statusText}
           </span>
-          <span className="text-gray-600">
+          <span className="flex-1 text-right text-gray-600">
             Couples: {view.couples.length} · Scored: {view.couples.length - missing}
           </span>
         </div>
@@ -130,6 +134,7 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
           ) : null}
         </div>
       ) : null}
+      <HomeScreenHint />
       {locked ? (
         <p className="mx-4 mt-3 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">Final submitted. Ask the organiser if you need to change a score.</p>
       ) : null}
@@ -172,7 +177,7 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
           </button>
         </div>
       ) : null}
-      <ListModeBar mode={listMode} onChange={setListMode} />
+      {compact ? null : <ListModeBar mode={listMode} onChange={setListMode} hidden={hidden} />}
     </main>
   );
 }

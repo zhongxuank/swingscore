@@ -62,17 +62,15 @@ test("prelim to final, with the chief judge's cut, a draw and published placemen
       for (const role of roles) await a.submitSheet(token, role);
     }
 
-    // The chief judge sends 3 of each through with 1 alternate.
+    // The chief judge sends 3 of each through with 1 alternate: one cut for both roles, decided once.
     await chief.reload();
     await chief.getByRole("tab", { name: "Counts and cut" }).click();
-    for (const role of ["Leaders", "Followers"]) {
-      const column = chief.getByRole("region", { name: `${role} results` });
-      await column.getByLabel(`${role} advancing`).fill("3");
-      await column.getByLabel(`${role} alternates`).fill("1");
-      await column.getByRole("button", { name: `Decide ${role.toLowerCase()} cut` }).click();
-      await column.getByRole("button", { name: `Tap again to confirm 3 ${role.toLowerCase()}` }).click();
-      await expect(column.getByText("Decided: 3 advance, 1 alternates.")).toBeVisible();
-    }
+    const cut = chief.getByRole("region", { name: "Cut" });
+    await cut.getByLabel("Advancing per role").fill("3");
+    await cut.getByLabel("Alternates per role").fill("1");
+    await cut.getByRole("button", { name: "Decide cut" }).click();
+    await cut.getByRole("button", { name: "Tap again to confirm 3 + 1 alt each" }).click();
+    await expect(cut.getByText("Decided: 3 advance, 1 alternates, for both roles.")).toBeVisible();
 
     // The emcee reads the callbacks and the alternate.
     const emcee = await (await browser.newContext()).newPage();
