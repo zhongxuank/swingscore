@@ -1,5 +1,5 @@
 -- Swingscore: a public heat list link per callback round, for the competitors' group chat.
--- Run this once in the Supabase SQL editor, after 20261228090000_mock_judges.sql.
+-- Run this once in the Supabase SQL editor, after 20261228090000_mock_judges.sql (any order with 20261228100000_judge_review.sql).
 --
 -- The link shows only the contest name, the round, and each heat's bibs, names and redancer marks.
 -- It opens nothing a judge or emcee link can: no scores, no results, no panel. It is a separate table and

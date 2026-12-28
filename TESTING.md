@@ -16,7 +16,7 @@
 
 ## Database updates
 
-Run each file in `supabase/migrations` once, in name order, in the Supabase SQL editor. The newest is `20261228100000_heat_sheet_links.sql` (the public heat list link). Run it before pulling code that uses it, or the Heats section can't load.
+Run each file in `supabase/migrations` once, in name order, in the Supabase SQL editor. The newest is `20261228110000_heat_sheet_links.sql` (the public heat list link). Run it before pulling code that uses it, or the Heats section can't load.
 
 ## Each time
 
