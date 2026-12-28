@@ -52,6 +52,38 @@ export interface CutResultRow {
   alternateOrder: number | null;
 }
 
+export type ReviewMark = "yes" | "alt1" | "alt2" | "alt3" | "no";
+export interface ReviewJudge {
+  id: string;
+  name: string;
+  isChief: boolean;
+  /** The judge who opened this link. */
+  isYou: boolean;
+  /** Only ever true for "you": other people's practice judges are never sent. */
+  isMock: boolean;
+  /** Finals: whether this judge's placings count toward the result. */
+  counts?: boolean;
+}
+
+/**
+ * A judge's look back at a decided round. It carries marks and placings only, never raw scores, and the database
+ * returns it only after the cut is decided (prelims, per role) or the placements are published (finals).
+ */
+export type JudgeReview =
+  | {
+      kind: "callback";
+      roles: DancerRole[];
+      judges: ReviewJudge[];
+      entries: Array<{ competitorId: string; bib: string; name: string; role: DancerRole; rank: number; status: CallbackStatus; alternateOrder: number | null }>;
+      marks: Array<{ judgeId: string; competitorId: string; mark: ReviewMark }>;
+    }
+  | {
+      kind: "final";
+      judges: ReviewJudge[];
+      couples: Array<{ coupleId: string; place: number; leaderBib: string; leaderName: string; followerBib: string; followerName: string }>;
+      placings: Array<{ judgeId: string; coupleId: string; place: number }>;
+    };
+
 /** What a private link can do. Every call carries the raw token; the database checks it each time. */
 export interface AccessStore {
   /** Null when the token is wrong, edited or revoked. */
@@ -74,4 +106,7 @@ export interface AccessStore {
   /** Final rounds: same rules as saveScore, for a couple. */
   saveFinalScore(token: string, coupleId: string, tenths: number | null, changedAt: string): Promise<void>;
   submitFinalSheet(token: string): Promise<void>;
+
+  /** Judges only: the result review, or null until the result is decided. */
+  loadReview(token: string): Promise<JudgeReview | null>;
 }

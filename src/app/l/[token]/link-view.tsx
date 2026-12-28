@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { STAGE_LABELS } from "@/core/round-rules";
 import { useAccessStore } from "@/components/use-access";
-import type { AccessView } from "@/data/access";
+import type { AccessView, JudgeReview } from "@/data/access";
 import { ChiefTools } from "./chief-tools";
 import { EmceeView } from "./emcee-view";
 import { FinalSheet } from "./final-sheet";
 import { JudgeSheet } from "./judge-sheet";
+import { ReviewView } from "./review-view";
 import { ChiefTabs, type ChiefTab } from "./sheet-controls";
 
 type State = { kind: "loading" } | { kind: "bad" } | { kind: "error"; message: string } | { kind: "ready"; view: AccessView };
@@ -16,11 +17,20 @@ export function LinkView({ token }: { token: string }) {
   const access = useAccessStore();
   const [state, setState] = useState<State>({ kind: "loading" });
   const [tab, setTab] = useState<ChiefTab>("score");
+  const [review, setReview] = useState<JudgeReview | null>(null);
+  const firstLoad = useRef(true);
 
   const load = useCallback(async () => {
     try {
       const view = await access.load(token);
       setState(view ? { kind: "ready", view } : { kind: "bad" });
+      // Once the result is decided, a judge link opens on the review. Before that (or if it fails) nothing changes.
+      if (view?.kind === "judge") {
+        const loaded = await access.loadReview(token).catch(() => null);
+        if (loaded && firstLoad.current) setTab("review");
+        setReview(loaded);
+      }
+      firstLoad.current = false;
     } catch (error) {
       setState({ kind: "error", message: error instanceof Error ? error.message : "Could not load this link." });
     }
@@ -53,6 +63,12 @@ export function LinkView({ token }: { token: string }) {
   }
 
   const { view } = state;
+  const chiefTabs: ChiefTab[] = review ? ["score", "results", "review"] : ["score", "results"];
+  const resultsButton = (
+    <button type="button" onClick={() => setTab("review")} className="h-8 shrink-0 rounded bg-blue-700 px-2.5 text-sm font-medium text-white">
+      Results
+    </button>
+  );
   return (
     <div className={`mx-auto ${view.judge?.isChief ? "max-w-6xl" : "max-w-3xl"}`}>
       <header className={view.kind === "emcee" ? "border-b border-gray-200 px-4 py-3" : "sr-only"}>
@@ -65,16 +81,22 @@ export function LinkView({ token }: { token: string }) {
       </header>
       {view.kind === "emcee" ? (
         <EmceeView view={view} />
+      ) : review && tab === "review" ? (
+        <ReviewView
+          review={review}
+          onSheet={() => setTab("score")}
+          tabs={view.judge?.isChief && view.round.kind === "callback" ? <ChiefTabs tab={tab} onChange={setTab} tabs={["score", "results", "review"]} /> : undefined}
+        />
       ) : view.round.kind === "final" ? (
-        <FinalSheet token={token} view={view} onReload={load} />
+        <FinalSheet token={token} view={view} onReload={load} tabs={review ? resultsButton : undefined} />
       ) : view.judge?.isChief ? (
-        tab === "score" ? (
-          <JudgeSheet token={token} view={view} onReload={load} tabs={<ChiefTabs tab={tab} onChange={setTab} />} />
+        tab === "results" ? (
+          <ChiefTools token={token} view={view} onReload={load} tabs={<ChiefTabs tab={tab} onChange={setTab} tabs={chiefTabs} />} />
         ) : (
-          <ChiefTools token={token} view={view} onReload={load} tabs={<ChiefTabs tab={tab} onChange={setTab} />} />
+          <JudgeSheet token={token} view={view} onReload={load} tabs={<ChiefTabs tab={tab} onChange={setTab} tabs={chiefTabs} />} />
         )
       ) : (
-        <JudgeSheet token={token} view={view} onReload={load} />
+        <JudgeSheet token={token} view={view} onReload={load} tabs={review ? resultsButton : undefined} />
       )}
     </div>
   );

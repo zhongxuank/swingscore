@@ -1,5 +1,5 @@
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
-import type { AccessStore, AccessView, RoundScores } from "./access";
+import type { AccessStore, AccessView, JudgeReview, RoundScores } from "./access";
 import { StoreError } from "./store";
 
 function toError(error: PostgrestError): Error {
@@ -58,6 +58,12 @@ export function createSupabaseAccess(client: SupabaseClient): AccessStore {
     async submitFinalSheet(token) {
       const { error } = await client.rpc("submit_final_sheet", { token });
       if (error) throw toError(error);
+    },
+
+    async loadReview(token) {
+      const { data, error } = await client.rpc("load_review", { token });
+      if (error) throw toError(error);
+      return (data as JudgeReview | null) ?? null;
     }
   };
 }

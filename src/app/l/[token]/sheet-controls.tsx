@@ -92,23 +92,24 @@ export function ListModeBar({ mode, onChange, hidden = false }: { mode: ListMode
   );
 }
 
-export type ChiefTab = "score" | "results";
+export type ChiefTab = "score" | "results" | "review";
+const CHIEF_TAB_TEXT: Record<ChiefTab, [string, string]> = { score: ["Sheet", "My sheet"], results: ["Cut", "Counts and cut"], review: ["Results", "Results review"] };
 
 /** The chief judge's switch between their own sheet and the counts and cut. Sits in each screen's header. */
-export function ChiefTabs({ tab, onChange }: { tab: ChiefTab; onChange: (tab: ChiefTab) => void }) {
+export function ChiefTabs({ tab, onChange, tabs = ["score", "results"] }: { tab: ChiefTab; onChange: (tab: ChiefTab) => void; tabs?: ChiefTab[] }) {
   return (
     <div className="flex shrink-0 gap-1" role="tablist" aria-label="Chief judge">
-      {(["score", "results"] as const).map((value) => (
+      {tabs.map((value) => (
         <button
           key={value}
           type="button"
           role="tab"
           aria-selected={tab === value}
-          aria-label={value === "score" ? "My sheet" : "Counts and cut"}
+          aria-label={CHIEF_TAB_TEXT[value][1]}
           onClick={() => onChange(value)}
           className={`h-8 shrink-0 whitespace-nowrap rounded px-2.5 text-sm font-medium ${tab === value ? "bg-blue-700 text-white" : "border border-gray-300 bg-white"}`}
         >
-          {value === "score" ? "Sheet" : "Cut"}
+          {CHIEF_TAB_TEXT[value][0]}
         </button>
       ))}
     </div>
