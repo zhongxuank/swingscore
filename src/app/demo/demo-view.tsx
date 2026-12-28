@@ -20,7 +20,7 @@ const STEPS: Array<{ step: DemoStep; title: string; hint: string }> = [
   {
     step: "final",
     title: "Final",
-    hint: "The dancers who went through are paired at random. Double-tap to score each couple (no two the same) and tap Done to see the Relative Placement result."
+    hint: "The dancers who went through are paired into couples by the draw. Double-tap to score each couple (no two the same) and tap Done to see the Relative Placement result."
   }
 ];
 

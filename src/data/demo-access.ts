@@ -226,7 +226,7 @@ export function createDemoAccess(): DemoAccess {
       (state.cuts.get(role)?.results ?? []).filter((r) => r.status === "advancing").sort((a, b) => a.rank - b.rank).map((r) => r.competitorId);
     const leaders = advancing("leader");
     const followers = advancing("follower");
-    // A fixed shuffle of the followers, standing in for the random partner draw.
+    // A fixed shuffle of the followers stands in for the organiser's partner draw.
     const drawn = [...followers].sort((a, b) => noise(`draw:${a}`) - noise(`draw:${b}`));
     const count = Math.min(leaders.length, drawn.length);
     state.couples = Array.from({ length: count }, (_, i) => ({ id: `c${i + 1}`, roundId: FINAL_ID, number: i + 1, leaderId: leaders[i], followerId: drawn[i] }));
