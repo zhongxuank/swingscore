@@ -27,10 +27,24 @@ describe("validatePanel for a callback round", () => {
     expect(validatePanel("callback", prelimPanel)).toEqual([]);
   });
 
-  it("needs a chief judge and at least one judge per role", () => {
+  it("needs a chief judge and at least 2 judges per role", () => {
     expect(validatePanel("callback", { ...prelimPanel, chiefJudge: null })).toContain("Add a chief judge.");
     const noFollowers: Panel = { ...prelimPanel, judges: prelimPanel.judges.filter((j) => j.assignment === "leaders") };
-    expect(validatePanel("callback", noFollowers)).toContain("Add at least one judge for followers.");
+    expect(validatePanel("callback", noFollowers)).toContain(
+      "Add 2 more judges for followers. A prelim needs at least 2 per role, not counting the chief judge or practice judges."
+    );
+  });
+
+  it("is not complete with 2 leader judges and 1 follower judge, even with a counting chief judge or a practice judge", () => {
+    const panel: Panel = {
+      judges: [judge("l1", "leaders"), judge("l2", "leaders"), judge("f1", "followers"), { ...judge("m1", "followers"), isMock: true }],
+      chiefJudge: { name: "Zee" },
+      chiefJudgeCounts: true
+    };
+    expect(validatePanel("callback", panel)).toEqual([
+      "Add 1 more judge for followers. A prelim needs at least 2 per role, not counting the chief judge or practice judges."
+    ]);
+    expect(validatePanel("callback", { ...panel, judges: [...panel.judges, judge("b1", "both")] })).toEqual([]);
   });
 
   it("rejects blank names", () => {
@@ -60,7 +74,7 @@ describe("validatePanel for a final", () => {
     const withMocks = { ...finalists(3), judges: [...finalists(3).judges, { ...judge("m1", "both"), isMock: true }] };
     expect(validatePanel("final", withMocks)).toEqual([]);
     const onlyMocks: Panel = { judges: [{ ...judge("m1", "leaders"), isMock: true }, judge("f1", "followers")], chiefJudge: { name: "Zee" }, chiefJudgeCounts: false };
-    expect(validatePanel("callback", onlyMocks)).toEqual(["Add at least one judge for leaders."]);
+    expect(validatePanel("callback", onlyMocks)[0]).toMatch(/^Add 2 more judges for leaders\./);
     expect(countedJudges(onlyMocks, "leaders")).toEqual([]);
   });
 

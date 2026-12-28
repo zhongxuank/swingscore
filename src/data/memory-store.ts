@@ -13,6 +13,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
   const judges = new Map<string, RoundJudge & { order: number }>();
   const heatSlots = new Map<string, HeatSlotRecord[]>();
   const links = new Map<string, AccessLinkInfo & { tokenHash: string }>();
+  const heatSheetLinks = new Map<string, string>();
   // Results and scores are written through private links, which the in-memory store does not model; they stay empty.
   const results = new Map<string, RoundResult[]>();
   const couples = new Map<string, FinalCouple[]>();
@@ -264,6 +265,18 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
 
     async revokeAccessLink(id) {
       if (!links.delete(id)) throw new StoreError("not_found", `Link ${id} not found.`);
+    },
+
+    async getHeatSheetLink(roundId) {
+      getRound(roundId);
+      return heatSheetLinks.get(roundId) ?? null;
+    },
+
+    async createHeatSheetLink(roundId) {
+      if (getRound(roundId).kind !== "callback") throw new StoreError("invalid", "Only callback rounds have heats.");
+      const token = newAccessToken();
+      heatSheetLinks.set(roundId, token);
+      return token;
     },
 
     async listRoundEntries(roundId) {

@@ -3,11 +3,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import type { AccessLinkInfo, AccessLinkTarget, Round, RoundJudge } from "@/data/types";
+import { STAGE_LABELS } from "@/core/round-rules";
 import { accessLinkPath } from "@/lib/access-token";
+
+const ROLE_NOTE: Record<RoundJudge["assignment"], string> = { leaders: "leaders", followers: "followers", both: "both roles" };
 
 interface Holder {
   key: string;
   label: string;
+  /** Shown after the name in the copy-all text, for example "leaders". */
+  note: string;
   target: AccessLinkTarget;
 }
 
@@ -17,6 +22,8 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
   const [links, setLinks] = useState<AccessLinkInfo[]>([]);
   const [fresh, setFresh] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -35,9 +42,12 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
     ...judges.map((judge) => ({
       key: judge.id,
       label: judge.isChief ? `${judge.name} (chief judge)` : judge.name,
+      note: judge.isChief
+        ? "chief judge"
+        : `${round.kind === "callback" ? ROLE_NOTE[judge.assignment] : "judge"}${judge.isMock ? ", practice" : ""}`,
       target: { kind: "judge", judgeId: judge.id } as const
     })),
-    { key: "emcee", label: "Emcee", target: { kind: "emcee" } as const }
+    { key: "emcee", label: "Emcee", note: "", target: { kind: "emcee" } as const }
   ];
 
   const existing = (holder: Holder) =>
@@ -54,10 +64,42 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
     }
   }
 
-  async function copy(holder: Holder, url: string) {
+  const missing = holders.filter((holder) => !existing(holder));
+
+  /** Makes a link for everyone without one, or, once everyone has one, new links for everyone (tap twice). */
+  async function makeAll() {
+    const targets = missing.length > 0 ? missing : holders;
+    if (missing.length === 0 && !confirmAll) {
+      setConfirmAll(true);
+      return;
+    }
+    setConfirmAll(false);
+    setBusy(true);
+    setError(null);
     try {
-      await navigator.clipboard.writeText(url);
-      setCopied(holder.key);
+      const made: Record<string, string> = {};
+      for (const holder of targets) {
+        const { token } = await store.createAccessLink(round.id, holder.target);
+        made[holder.key] = `${window.location.origin}${accessLinkPath(token)}`;
+      }
+      setFresh((current) => ({ ...current, ...made }));
+      await load();
+    } catch (problem) {
+      setError(errorMessage(problem));
+    }
+    setBusy(false);
+  }
+
+  const shown = holders.filter((holder) => fresh[holder.key]);
+  const allText = [
+    `${STAGE_LABELS[round.stage]} links. Open only your own; it works on your phone without signing in.`,
+    ...shown.map((holder) => `${holder.label.replace(/ \(chief judge\)$/, "")}${holder.note ? ` (${holder.note})` : ""}: ${fresh[holder.key]}`)
+  ].join("\n");
+
+  async function copy(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
     } catch {
       setCopied(null);
     }
@@ -69,6 +111,50 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
       <p className="text-sm text-gray-600">
         Send each person their own link. A link is shown once, so copy it when you make it. Making a new link stops the old one working.
       </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void makeAll()}
+          disabled={busy || judges.length === 0}
+          className={`rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${confirmAll ? "bg-red-700 text-white" : "bg-gray-900 text-white"}`}
+        >
+          {busy
+            ? "Making links…"
+            : missing.length === holders.length
+              ? "Make all links"
+              : missing.length > 0
+                ? `Make the ${missing.length} missing link${missing.length === 1 ? "" : "s"}`
+                : confirmAll
+                  ? "Tap again: every old link stops working"
+                  : "Make new links for everyone"}
+        </button>
+        {confirmAll ? (
+          <button type="button" onClick={() => setConfirmAll(false)} className="text-sm text-gray-600 underline">
+            Cancel
+          </button>
+        ) : null}
+      </div>
+      {shown.length > 0 ? (
+        <div className="space-y-1" aria-label="All links">
+          <label htmlFor={`all-links-${round.id}`} className="block text-sm font-medium">
+            For the organisers&apos; group chat ({shown.length} link{shown.length === 1 ? "" : "s"})
+          </label>
+          <textarea
+            id={`all-links-${round.id}`}
+            readOnly
+            rows={Math.min(12, shown.length + 1)}
+            value={allText}
+            onFocus={(e) => e.currentTarget.select()}
+            className="w-full rounded border border-gray-300 px-2 py-1 font-mono text-xs"
+          />
+          <button type="button" onClick={() => void copy("all", allText)} className="rounded border border-gray-300 px-3 py-1 text-sm">
+            {copied === "all" ? "Copied" : "Copy all links"}
+          </button>
+          {shown.length < holders.length ? (
+            <p className="text-xs text-gray-500">Only links made since this page opened are listed. Older links still work but can&apos;t be shown again.</p>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
@@ -92,7 +178,7 @@ export function LinksSection({ round, judges }: { round: Round; judges: RoundJud
               {url ? (
                 <div className="flex gap-2">
                   <input readOnly value={url} aria-label={`Link for ${holder.label}`} className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-                  <button type="button" onClick={() => void copy(holder, url)} className="rounded border border-gray-300 px-2 py-1 text-xs">
+                  <button type="button" onClick={() => void copy(holder.key, url)} className="rounded border border-gray-300 px-2 py-1 text-xs">
                     {copied === holder.key ? "Copied" : "Copy"}
                   </button>
                 </div>

@@ -12,7 +12,6 @@ const fromField = (value: string): number | null => (value.trim() === "" ? null 
 export function RoundSettingsForm({ round, onSave }: { round: Round; onSave: (settings: RoundSettings) => Promise<void> }) {
   const [yesCount, setYesCount] = useState(toField(round.yesCount));
   const [altCount, setAltCount] = useState(toField(round.altCount));
-  const [maxPerHeat, setMaxPerHeat] = useState(toField(round.maxPerHeat));
   const [chiefJudgeCounts, setChiefJudgeCounts] = useState(round.chiefJudgeCounts);
   const [saving, setSaving] = useState(false);
   const isCallback = round.kind === "callback";
@@ -21,7 +20,7 @@ export function RoundSettingsForm({ round, onSave }: { round: Round; onSave: (se
     event.preventDefault();
     setSaving(true);
     const settings: RoundSettings = isCallback
-      ? { yesCount: fromField(yesCount), altCount: fromField(altCount), maxPerHeat: fromField(maxPerHeat), chiefJudgeCounts }
+      ? { yesCount: fromField(yesCount), altCount: fromField(altCount), chiefJudgeCounts }
       : { chiefJudgeCounts };
     await onSave(settings);
     setSaving(false);
@@ -56,10 +55,9 @@ export function RoundSettingsForm({ round, onSave }: { round: Round; onSave: (se
       </div>
 
       {isCallback ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {numberInput(`yes-${round.id}`, "Yes per judge", yesCount, setYesCount, 0, "Set by the chief judge")}
           {numberInput(`alt-${round.id}`, "Alternates per judge", altCount, setAltCount, 0, "Usually up to 3")}
-          {numberInput(`heat-${round.id}`, "Max per heat", maxPerHeat, setMaxPerHeat, 1, "For floor space")}
         </div>
       ) : null}
 
