@@ -17,7 +17,7 @@ describe("buildDraw", () => {
     expect(pairs(left)).toEqual(["1-14", "2-11", "3-12", "4-13"]);
   });
 
-  it("pairs leader 1 with follower 2 after rotating right by 1, as Xuan confirmed", () => {
+  it("pairs leader 1 with follower 2 after rotating right by 1, as the organiser confirmed", () => {
     const twelve = Array.from({ length: 12 }, (_, i) => String(i + 1));
     const rightPairs = pairs(buildDraw({ leaders: twelve, followers: twelve, followerOrder: "ascending", direction: "right", shift: 1 }));
     expect(rightPairs.slice(0, 3)).toEqual(["1-2", "2-3", "3-4"]);

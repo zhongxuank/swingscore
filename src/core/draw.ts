@@ -2,7 +2,7 @@ export type FollowerOrder = "ascending" | "descending";
 /**
  * Followers start opposite the leader with the same place in line. Right moves each follower to the previous
  * leader: after right by 1, leader 1 dances with follower 2, leader 2 with follower 3, and the last leader with
- * follower 1 (confirmed by Xuan, 2026-12-28). Left is the mirror: leader 1 dances with the last follower.
+ * follower 1 (confirmed by the organiser). Left is the mirror: leader 1 dances with the last follower.
  */
 export type DrawDirection = "left" | "right";
 
