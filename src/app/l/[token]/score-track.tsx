@@ -25,6 +25,7 @@ export function ScoreTrack({
   onChange,
   lead,
   nameBeside = false,
+  rank,
   children
 }: {
   label: string;
@@ -38,6 +39,8 @@ export function ScoreTrack({
   lead?: ReactNode;
   /** Put the name beside the bib instead of under it (the chief judge's two-column view). */
   nameBeside?: boolean;
+  /** Finals: this judge's current placing, in large grey text beside the score. */
+  rank?: ReactNode;
   /** The name, next to the bib. */
   children?: ReactNode;
 }) {
@@ -229,6 +232,11 @@ export function ScoreTrack({
           ) : null}
           {children ? <span className={`flex min-w-0 items-center gap-2 text-sm leading-tight ${nameBeside ? "" : "mt-0.5"}`}>{children}</span> : null}
         </div>
+        {rank ? (
+          <span className="pointer-events-none relative self-center shrink-0 text-2xl font-semibold text-gray-400 tabular-nums" data-testid={`rank-${testId}`}>
+            {rank}
+          </span>
+        ) : null}
         <span
           className={`pointer-events-none relative self-center shrink-0 font-mono text-xl font-semibold tabular-nums ${showClear && !locked ? "mr-16" : ""}`}
           data-testid={`score-${testId}`}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_SCORE } from "@/core/score";
 import { useAccessStore } from "@/components/use-access";
 import type { AccessView } from "@/data/access";
@@ -11,8 +11,14 @@ import { ListModeBar, ListModeSegs, NamesToggle, SubmitButton, useCompact, useHi
 import { HomeScreenHint } from "./home-screen-hint";
 import { ScoreTrack } from "./score-track";
 
+const ordinal = (n: number) => {
+  const tail = n % 100;
+  if (tail >= 11 && tail <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+};
+
 /** A final judge's sheet: one row per couple, every score different, then submit. */
-export function FinalSheet({ token, view, onReload }: { token: string; view: AccessView; onReload: () => Promise<void> }) {
+export function FinalSheet({ token, view, onReload, tabs }: { token: string; view: AccessView; onReload: () => Promise<void>; tabs?: ReactNode }) {
   const access = useAccessStore();
   const [scores, setScores] = useState<Map<string, number>>(() => new Map(view.finalScores.map((s) => [s.coupleId, s.tenths])));
   const [queueState, setQueueState] = useState<QueueState>({ status: "saved", pending: [], rejected: null });
@@ -110,6 +116,7 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
     <main className={`flex min-h-[100dvh] flex-col ${compact ? "pb-2" : "pb-16"}`}>
       <div className={`sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5 transition-transform duration-200 ${hidden ? "-translate-y-full" : ""}`}>
         <div className="flex items-center gap-2">
+          {tabs}
           <p className="min-w-0 flex-1 truncate text-sm font-medium">
             {view.contest.name} · Final · {view.judge?.name}
           </p>
@@ -167,10 +174,11 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
                 fillClass="bg-gray-200"
                 locked={locked}
                 lead={bibsOf(couple)}
+                rank={score !== undefined ? ordinal(ranks.get(couple.id)!) : undefined}
                 onChange={(tenths) => setScore(couple.id, tenths)}
               >
                 {who ? <span className="min-w-0 truncate">{who}</span> : null}
-                {score !== undefined ? <span className="shrink-0 text-xs text-gray-500">#{ranks.get(couple.id)}</span> : null}
+
               </ScoreTrack>
             </li>
           );
