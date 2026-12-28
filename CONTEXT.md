@@ -1,6 +1,6 @@
 # Swingscore domain glossary
 
-Swingscore scores West Coast Swing competitions live. This file defines the words the code, tickets and docs must use. Decisions here come from the 2026-11-13 grilling with the organiser. It is a draft for the rebuild and is not yet reviewed against the WSDC Relative Placement rules (see "Open items").
+Swingscore scores West Coast Swing competitions live. This file defines the words the code and docs use, and the scoring rules the code follows.
 
 ## Terms
 
@@ -29,7 +29,7 @@ Swingscore scores West Coast Swing competitions live. This file defines the word
 - Scores autosave, queue offline, and sync when the connection returns.
 - A judge cannot submit two equal raw scores in a Final Round.
 - The CJ's raw scores never tie in any round, so any equal scores on a CJ sheet block submission.
-- Final Rounds need an odd counted panel (5 or 7 scoring judges, plus the CJ only if the toggle counts them).
+- Final Rounds need an odd number of counted judges (usually 5 or 7; the CJ counts only if the toggle says so).
 - A tie at the cut is resolved by the CJ's raw score.
 - The UI never claims WSDC approval or certification.
 
@@ -45,9 +45,9 @@ Swingscore scores West Coast Swing competitions live. This file defines the word
    4. Head to head: whichever entry a majority of judges placed above the other.
 5. The CJ's score is not used to break these ties. It counts only when the toggle makes it one of the counted judges, or to stand in for a judge whose sheet is unusable.
 
-The old repo's `relative-placement.ts` reproduces the paper's full 12-couple example and its head-to-head example (checked 2026-11-13). Two differences remain: it also compares sums at later levels (the paper compares counts only), and it falls back to bib order when head-to-head is tied. The rebuild should follow the paper and report an unresolved tie to the organiser instead of resolving it silently.
+`src/core/relative-placement.ts` follows the paper: at later levels it compares counts only, and a tie that head to head cannot split is reported to the organiser, who chooses the order, instead of being broken by bib. Its tests include the paper's full 12-couple example and its head-to-head example.
 
-## Open items
+## Not built yet
 
 - Setup locks and emergency unlock are out of the first release.
 - Pro-Am and Strictly formats are out of the first release.

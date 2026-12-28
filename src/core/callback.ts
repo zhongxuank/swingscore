@@ -9,7 +9,7 @@ export interface CallbackProfile {
   no: number;
 }
 
-/** Points carried over from the old Swingscore code and confirmed by the organiser on 2026-11-13. */
+/** Points for each mark, as agreed with the organiser. */
 export const DEFAULT_CALLBACK_PROFILE: CallbackProfile = { yes: 10, alt1: 4.5, alt2: 4.3, alt3: 4.2, no: 0 };
 
 export type MarkStatus = "yes" | "alt" | "no";

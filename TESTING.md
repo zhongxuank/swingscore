@@ -3,10 +3,10 @@
 ## One-time setup
 
 1. Install Node 20 or newer.
-2. Get the code and switch to the branch under test:
+2. Get the code (to test a pull request, switch to its branch after cloning):
    ```
-   git fetch origin
-   git switch claude/project-thread-cw7b6b
+   git clone https://github.com/zhongxuank/swingscore.git
+   cd swingscore
    npm install
    ```
 3. Copy `.env.example` to `.env.local` and fill in all three values from Supabase, Project Settings, API keys:
@@ -16,7 +16,7 @@
 
 ## Database updates
 
-Run each file in `supabase/migrations` once, in name order, in the Supabase SQL editor. The newest is `20261228110000_heat_sheet_links.sql` (the public heat list link). Run it before pulling code that uses it, or the Heats section can't load.
+Run each file in `supabase/migrations` once, in name order, in the Supabase SQL editor. When new code adds a migration, run it before using that code, or the screens that need it can't load.
 
 ## Each time
 
