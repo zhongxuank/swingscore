@@ -13,10 +13,10 @@ import { ChiefTabs, type ChiefTab } from "./sheet-controls";
 
 type State = { kind: "loading" } | { kind: "bad" } | { kind: "error"; message: string } | { kind: "ready"; view: AccessView };
 
-export function LinkView({ token }: { token: string }) {
+export function LinkView({ token, initialTab = "score" }: { token: string; initialTab?: ChiefTab }) {
   const access = useAccessStore();
   const [state, setState] = useState<State>({ kind: "loading" });
-  const [tab, setTab] = useState<ChiefTab>("score");
+  const [tab, setTab] = useState<ChiefTab>(initialTab);
   const [review, setReview] = useState<JudgeReview | null>(null);
   const firstLoad = useRef(true);
 

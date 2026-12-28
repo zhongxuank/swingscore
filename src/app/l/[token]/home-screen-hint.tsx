@@ -20,7 +20,9 @@ export function HomeScreenHint() {
     } catch {
       // No storage: show it, the × still hides it for this visit.
     }
-    setShow(ios && !standalone && !dismissed);
+    // Not on the public demo, which nobody adds to a home screen.
+    const demo = window.location.pathname.startsWith("/demo");
+    setShow(ios && !standalone && !dismissed && !demo);
   }, []);
 
   if (!show) return null;

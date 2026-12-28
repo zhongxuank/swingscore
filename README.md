@@ -2,7 +2,7 @@
 
 Live scoring for West Coast Swing contests: phone judging, chief judge cuts, finals draw and Relative Placement results.
 
-**Live:** https://swingscore-flame.vercel.app
+**Live:** https://swingscore-flame.vercel.app · **Try it:** [/demo](https://swingscore-flame.vercel.app/demo) (made-up dancers, no sign-in, runs in your browser)
 
 ![The judge sheet, the chief judge's cut and a final's results on a phone, with made-up dancers](docs/screens/phone-judge-chief-results.png)
 
@@ -22,8 +22,8 @@ Live scoring for West Coast Swing contests: phone judging, chief judge cuts, fin
 Next.js (App Router) on Vercel, with Supabase for the database and organiser sign-in. Judges have no accounts: each private link carries a random token, and database functions check it on every call. Only a hash of the token is stored.
 
 - `src/core/` pure scoring logic: scores in tenths, ordinals, Relative Placement per the WSDC paper, callback marks, ranking with the chief judge tie-break, round rules, heats and the partner draw.
-- `src/data/` the data layer screens use: `ContestStore` for the organiser and `AccessStore` for private links, with Supabase and in-memory versions and the contract tests every version must pass.
-- `src/app/` the screens: `/sign-in`, `/contests/...` (organiser), `/l/[token]` (judge, chief judge and emcee links) and `/h/[token]` (public heat list).
+- `src/data/` the data layer screens use: `ContestStore` for the organiser and `AccessStore` for private links, with Supabase and in-memory versions and the contract tests every version must pass. `demo-access.ts` is the pretend contest behind `/demo`; it never talks to Supabase.
+- `src/app/` the screens: `/demo` (public demo), `/sign-in`, `/contests/...` (organiser), `/l/[token]` (judge, chief judge and emcee links) and `/h/[token]` (public heat list).
 - `src/lib/supabase/` Supabase clients for the browser, server and middleware. Only the data layer and the sign-in routes use them.
 - `supabase/migrations/` database setup SQL. Run each file once in the Supabase SQL editor, in name order.
 
