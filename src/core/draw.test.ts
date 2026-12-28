@@ -17,6 +17,15 @@ describe("buildDraw", () => {
     expect(pairs(left)).toEqual(["1-14", "2-11", "3-12", "4-13"]);
   });
 
+  it("pairs leader 1 with follower 2 after rotating right by 1, as Xuan confirmed", () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => String(i + 1));
+    const rightPairs = pairs(buildDraw({ leaders: twelve, followers: twelve, followerOrder: "ascending", direction: "right", shift: 1 }));
+    expect(rightPairs.slice(0, 3)).toEqual(["1-2", "2-3", "3-4"]);
+    expect(rightPairs[11]).toBe("12-1");
+    const leftPairs = pairs(buildDraw({ leaders: twelve, followers: twelve, followerOrder: "ascending", direction: "left", shift: 1 }));
+    expect(leftPairs.slice(0, 2)).toEqual(["1-12", "2-1"]);
+  });
+
   it("wraps the shift around the line", () => {
     expect(pairs(buildDraw({ leaders, followers, followerOrder: "ascending", direction: "right", shift: 5 }))).toEqual(["1-12", "2-13", "3-14", "4-11"]);
   });
