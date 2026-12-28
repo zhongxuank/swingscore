@@ -64,7 +64,7 @@ test("organiser enters competitors, a panel and builds prelim heats with redance
     const checkHeats = async () => {
       const heat4Leaders = heats.getByRole("list", { name: "Heat 4 leaders" }).getByRole("listitem");
       await expect(heat4Leaders).toHaveCount(20);
-      await expect(heat4Leaders.filter({ hasText: "(redancer)" })).toHaveCount(3);
+      await expect(heat4Leaders.filter({ hasText: "(redancer)" })).toHaveCount(10);
       await expect(heats.getByRole("list", { name: "Heat 4 followers" }).getByRole("listitem")).toHaveCount(20);
       await expect(heats.getByRole("list", { name: "Heat 4 followers" }).getByRole("listitem").filter({ hasText: "(redancer)" })).toHaveCount(0);
       await expect(heats.getByRole("list", { name: "Heat 1 leaders" }).getByRole("listitem").first()).toHaveText("1");
@@ -84,7 +84,7 @@ test("organiser enters competitors, a panel and builds prelim heats with redance
     await page.getByRole("button", { name: /^4 heats/ }).click();
     await page.getByRole("button", { name: "Replace saved heats" }).click();
     await expect(page.getByText("Competitors have changed since")).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Heat 4 leaders" }).getByRole("listitem").filter({ hasText: "(redancer)" })).toHaveCount(3);
+    await expect(page.getByRole("list", { name: "Heat 4 leaders" }).getByRole("listitem").filter({ hasText: "(redancer)" })).toHaveCount(11);
   } finally {
     await organiser.remove();
   }

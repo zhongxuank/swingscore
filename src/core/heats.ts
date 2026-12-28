@@ -22,7 +22,7 @@ export type HeatInput = {
   followers: readonly string[];
 } & (
   | {
-      /** How many heats. Each role is split as evenly as it goes, earlier heats taking the extra dancer. */
+      /** How many heats. Without `sizes`, the split is `defaultHeatSizes`. */
       heatCount: number;
       /** Optional hand-set split, which replaces the even one. Each list has one number per heat and adds up to that role's dancers. */
       sizes?: HeatSizes;
@@ -40,6 +40,34 @@ export function evenSplit(total: number, heatCount: number): number[] {
   const base = Math.floor(total / heatCount);
   const extra = total % heatCount;
   return Array.from({ length: heatCount }, (_, index) => base + (index < extra ? 1 : 0));
+}
+
+export interface DefaultHeatSizes {
+  sizes: HeatSizes;
+  /**
+   * Set when the smaller role is too small to fill the earlier heats and still have a dancer of its own in the last
+   * heat. That role is then split evenly instead, so it gets redancers in more than the last heat.
+   */
+  evenlySplit: "leaders" | "followers" | null;
+}
+
+/**
+ * The default split. The larger role is split evenly (13 over 2 is 7, 6). The smaller role fills each earlier heat
+ * to match the larger role, and the last heat takes what is left, so redancers are only needed in the last heat:
+ * 12 leaders against 7, 6 followers is 7, 5. When the smaller role can't fill the earlier heats and leave someone for
+ * the last one, it is split evenly instead (see `evenlySplit`).
+ */
+export function defaultHeatSizes(leaderCount: number, followerCount: number, heatCount: number): DefaultHeatSizes {
+  const leadersLarger = leaderCount >= followerCount;
+  const larger = evenSplit(Math.max(leaderCount, followerCount), heatCount);
+  const smallerCount = Math.min(leaderCount, followerCount);
+  const earlier = larger.slice(0, -1);
+  const earlierTotal = earlier.reduce((a, b) => a + b, 0);
+  const fills = heatCount === 1 || smallerCount > earlierTotal;
+  const smaller = heatCount === 1 ? [smallerCount] : fills ? [...earlier, smallerCount - earlierTotal] : evenSplit(smallerCount, heatCount);
+  const sizes = leadersLarger ? { leaders: larger, followers: smaller } : { leaders: smaller, followers: larger };
+  const evenlySplit = fills || leaderCount === followerCount ? null : leadersLarger ? "followers" : "leaders";
+  return { sizes, evenlySplit };
 }
 
 /** The heat counts worth offering: 1 up to the larger role divided by 10, rounded up. 13 and 12 dancers offer 1 or 2 heats. */
@@ -67,8 +95,7 @@ export function checkHeatSizes(sizes: HeatSizes, heatCount: number, leaderCount:
 }
 
 /**
- * Splits sign-ups into heats in bib order. Each role is split as evenly as it goes over the heats (or by a
- * hand-set split). In each heat, only the role with fewer dancers is topped up with redancers, to match the
+ * Splits sign-ups into heats in bib order, by `defaultHeatSizes` or a hand-set split. In each heat, only the role with fewer dancers is topped up with redancers, to match the
  * other role in that heat. Redancers come from that role's dancers in other heats, chosen by fewest redances
  * so far, then dancers who have already had their own heat, then bib order, so nobody redances twice before everyone else has redanced once. A single heat
  * never gets redancers: the emcee rotates dancers in and out by hand.
@@ -86,11 +113,11 @@ export function buildHeats(input: HeatInput): Heat[] {
       throw new RangeError("maxPerHeat must be a whole number, one or more.");
     }
     heatCount = Math.ceil(largest / input.maxPerHeat);
-    sizes = { leaders: evenSplit(leaders.length, heatCount), followers: evenSplit(followers.length, heatCount) };
+    sizes = defaultHeatSizes(leaders.length, followers.length, heatCount).sizes;
   } else {
     heatCount = input.heatCount;
     if (!Number.isInteger(heatCount) || heatCount < 1) throw new RangeError("heatCount must be a whole number, one or more.");
-    sizes = input.sizes ?? { leaders: evenSplit(leaders.length, heatCount), followers: evenSplit(followers.length, heatCount) };
+    sizes = input.sizes ?? defaultHeatSizes(leaders.length, followers.length, heatCount).sizes;
     const problems = checkHeatSizes(sizes, heatCount, leaders.length, followers.length);
     if (problems.length > 0) throw new RangeError(problems.join(" "));
   }
