@@ -56,7 +56,9 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
   const ranks = new Map([...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id], index) => [id, index + 1]));
   const counts = new Map<number, number>();
   for (const value of scores.values()) counts.set(value, (counts.get(value) ?? 0) + 1);
-  const equal = view.couples.filter((c) => (counts.get(scores.get(c.id) ?? -1) ?? 0) > 1).map((c) => c.number);
+  const bibsOf = (couple: AccessView["couples"][number]) => `${people.get(couple.leaderId)?.bib ?? "?"} / ${people.get(couple.followerId)?.bib ?? "?"}`;
+  const equalCouples = view.couples.filter((c) => (counts.get(scores.get(c.id) ?? -1) ?? 0) > 1);
+  const equal = equalCouples.map((c) => c.number);
   const missing = view.couples.filter((c) => !scores.has(c.id)).length;
   const problem =
     view.couples.length === 0
@@ -64,7 +66,7 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
       : missing > 0
         ? `${missing} ${missing === 1 ? "couple still needs" : "couples still need"} a score.`
         : equal.length > 0
-          ? `Couples ${equal.join(", ")} have the same score. Every couple needs a different score.`
+          ? `Couples ${equalCouples.map(bibsOf).join(", ")} have the same score. Every couple needs a different score.`
           : null;
 
   function setScore(coupleId: string, tenths: number | null) {
@@ -134,6 +136,11 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
           ) : null}
         </div>
       ) : null}
+      {view.judge?.isMock ? (
+        <p className="mx-2 mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          Practice sheet: score and submit as normal, but these scores never count towards the results.
+        </p>
+      ) : null}
       <HomeScreenHint />
       {locked ? (
         <p className="mx-4 mt-3 rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-900">Final submitted. Ask the organiser if you need to change a score.</p>
@@ -150,19 +157,19 @@ export function FinalSheet({ token, view, onReload }: { token: string; view: Acc
           const tied = equal.includes(couple.number);
           const leader = people.get(couple.leaderId);
           const follower = people.get(couple.followerId);
-          const who = names ? `${leader?.name || leader?.bib} & ${follower?.name || follower?.bib}` : `${leader?.bib} / ${follower?.bib}`;
+          const who = names && (leader?.name || follower?.name) ? `${leader?.name || leader?.bib} & ${follower?.name || follower?.bib}` : null;
           return (
-            <li key={couple.id} aria-label={`Couple ${couple.number}`} className={`flex min-h-14 max-h-32 flex-1 rounded ${tied ? "ring-2 ring-purple-500" : ""}`}>
+            <li key={couple.id} aria-label={`Couple ${bibsOf(couple)}`} className={`flex min-h-14 max-h-32 flex-1 rounded ${tied ? "ring-2 ring-purple-500" : ""}`}>
               <ScoreTrack
-                label={`couple ${couple.number}`}
+                label={`couple ${bibsOf(couple)}`}
                 testId={`couple-${couple.number}`}
                 score={score}
                 fillClass="bg-gray-200"
                 locked={locked}
-                lead={couple.number}
+                lead={bibsOf(couple)}
                 onChange={(tenths) => setScore(couple.id, tenths)}
               >
-                <span className="min-w-0 truncate">{who}</span>
+                {who ? <span className="min-w-0 truncate">{who}</span> : null}
                 {score !== undefined ? <span className="shrink-0 text-xs text-gray-500">#{ranks.get(couple.id)}</span> : null}
               </ScoreTrack>
             </li>

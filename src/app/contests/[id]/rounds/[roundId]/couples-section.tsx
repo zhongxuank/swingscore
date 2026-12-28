@@ -36,6 +36,8 @@ export function CouplesSection({ round }: { round: Round }) {
   const followers = useMemo(() => entries.filter((c) => c.role === "follower"), [entries]);
   const bibToId = new Map(entries.map((c) => [`${c.role}:${c.bib}`, c.id]));
   const idToBib = new Map(entries.map((c) => [c.id, c.bib]));
+  const nameOf = new Map(entries.map((c) => [`${c.role}:${c.bib}`, c.name]));
+  const idToName = new Map(entries.map((c) => [c.id, c.name]));
 
   function generate() {
     setError(null);
@@ -81,8 +83,10 @@ export function CouplesSection({ round }: { round: Round }) {
           {saved.map((couple) => (
             <li key={couple.id} className="flex gap-3 px-3 py-1.5">
               <span className="w-8 font-semibold">{couple.number}</span>
-              <span className="font-mono">
-                {idToBib.get(couple.leaderId) ?? "?"} / {idToBib.get(couple.followerId) ?? "?"}
+              <span>
+                <span className="font-mono font-semibold">{idToBib.get(couple.leaderId) ?? "?"}</span> {idToName.get(couple.leaderId)}
+                <span className="text-gray-400"> / </span>
+                <span className="font-mono font-semibold">{idToBib.get(couple.followerId) ?? "?"}</span> {idToName.get(couple.followerId)}
               </span>
             </li>
           ))}
@@ -123,16 +127,19 @@ export function CouplesSection({ round }: { round: Round }) {
                 {draft.map((pair, index) => (
                   <li key={pair.leader} className="flex items-center gap-3">
                     <span className="w-8 font-semibold">{index + 1}</span>
-                    <span className="w-16 font-mono">L {pair.leader}</span>
+                    <span className="w-36 truncate">
+                      <span className="font-mono font-semibold">L {pair.leader}</span> {nameOf.get(`leader:${pair.leader}`)}
+                    </span>
                     <select
                       aria-label={`Partner for leader ${pair.leader}`}
                       value={pair.follower}
                       onChange={(e) => setDraft(draft.map((p, i) => (i === index ? { ...p, follower: e.target.value } : p)))}
-                      className="rounded border border-gray-300 px-2 py-0.5 font-mono"
+                      className="rounded border border-gray-300 px-2 py-0.5"
                     >
                       {followers.map((f) => (
                         <option key={f.id} value={f.bib}>
                           F {f.bib}
+                          {f.name ? ` ${f.name}` : ""}
                         </option>
                       ))}
                     </select>

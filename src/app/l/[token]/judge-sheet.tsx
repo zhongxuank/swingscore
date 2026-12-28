@@ -291,6 +291,11 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
         </p>
       ) : null}
 
+      {view.judge?.isMock ? (
+        <p className="mx-2 mt-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs text-amber-900">
+          Practice sheet: score and submit as normal, but these scores never count towards the results.
+        </p>
+      ) : null}
       <HomeScreenHint />
 
       {multi && narrow && !hintDismissed ? (

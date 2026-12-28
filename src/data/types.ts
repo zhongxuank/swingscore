@@ -55,9 +55,11 @@ export interface RoundJudge {
   name: string;
   assignment: JudgeAssignment;
   isChief: boolean;
+  /** A practice judge: gets a working link and can submit, but their scores never count anywhere. */
+  isMock: boolean;
 }
 
-export type NewRoundJudge = Pick<RoundJudge, "name" | "assignment"> & { isChief?: boolean };
+export type NewRoundJudge = Pick<RoundJudge, "name" | "assignment"> & { isChief?: boolean; isMock?: boolean };
 
 /** One dancer's place in a saved heat. */
 export interface SavedHeatSlot {

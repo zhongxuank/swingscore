@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import type { Competitor, FinalCouple, FinalPlacement, FinalScoreRow, Round, RoundJudge, SheetSubmission } from "@/data/types";
-import { finalPlacements, tallyFinal } from "@/lib/final-results";
+import { finalPlacements, majorityTable, tallyFinal } from "@/lib/final-results";
 
 /** Ticket 8: Relative Placement from the submitted final sheets, the organiser's tie decisions, and publishing. */
 export function FinalResultsSection({ round, judges }: { round: Round; judges: RoundJudge[] }) {
@@ -45,8 +45,10 @@ export function FinalResultsSection({ round, judges }: { round: Round; judges: R
   const label = (coupleId: string) => {
     const couple = couples.find((c) => c.id === coupleId);
     if (!couple) return "?";
-    return `#${couple.number} (${people.get(couple.leaderId)?.bib ?? "?"} / ${people.get(couple.followerId)?.bib ?? "?"})`;
+    return `${people.get(couple.leaderId)?.bib ?? "?"} / ${people.get(couple.followerId)?.bib ?? "?"}`;
   };
+  const majorities = tally.result ? new Map(majorityTable(couples.map((c) => c.id), tally.ordinals.map((o) => o.ordinals)).map((row) => [row.coupleId, row])) : null;
+  const columns = couples.map((_, index) => (index === 0 ? "1" : `1–${index + 1}`));
 
   const orderFor = (places: [number, number], ids: string[]) => tieOrders[places[0]] ?? ids;
   const move = (places: [number, number], ids: string[], index: number, by: number) => {
@@ -87,17 +89,72 @@ export function FinalResultsSection({ round, judges }: { round: Round; judges: R
 
       {tally.result ? (
         <>
-          <ol className="divide-y divide-gray-100 rounded border border-gray-200 text-sm" aria-label="Relative Placement">
-            {tally.result.placements.map((p) => (
-              <li key={p.entryId} className="flex justify-between px-3 py-1.5">
-                <span>
-                  <span className="inline-block w-8 font-semibold">{p.place}</span>
-                  {label(p.entryId)}
-                </span>
-                {p.tied ? <span className="text-xs text-purple-800">tied</span> : null}
-              </li>
-            ))}
-          </ol>
+          <p className="text-xs text-gray-600">
+            Each judge&apos;s column is their placing for the couple. Under 1, 1–2 and so on: how many judges placed the couple that high or
+            better, with the sum of those placings. The highlighted cell is where the couple first has a majority ({Math.floor(tally.ordinals.length / 2) + 1} of{" "}
+            {tally.ordinals.length}).
+          </p>
+          <div className="overflow-x-auto rounded border border-gray-200">
+            <table className="w-full text-sm" aria-label="Relative Placement">
+              <thead className="bg-gray-50 text-xs text-gray-600">
+                <tr>
+                  <th className="px-2 py-1 text-left">Place</th>
+                  <th className="px-2 py-1 text-left">Leader</th>
+                  <th className="px-2 py-1 text-left">Follower</th>
+                  {tally.ordinals.map((o) => (
+                    <th key={o.judgeId} className="border-l border-gray-200 px-2 py-1 text-center" title={o.judge}>
+                      {o.judge}
+                    </th>
+                  ))}
+                  {columns.map((column) => (
+                    <th key={column} className="border-l border-gray-200 px-2 py-1 text-center whitespace-nowrap">
+                      {column}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tally.result.placements.map((p) => {
+                  const couple = couples.find((c) => c.id === p.entryId);
+                  const leader = couple ? people.get(couple.leaderId) : undefined;
+                  const follower = couple ? people.get(couple.followerId) : undefined;
+                  const row = majorities?.get(p.entryId);
+                  return (
+                    <tr key={p.entryId} className="border-t border-gray-100">
+                      <td className="px-2 py-1 font-semibold whitespace-nowrap">
+                        {p.place}
+                        {p.tied ? <span className="ml-1 text-xs font-normal text-purple-800">tied</span> : null}
+                      </td>
+                      <td className="px-2 py-1 whitespace-nowrap">
+                        <span className="font-mono font-semibold">{leader?.bib}</span> {leader?.name}
+                      </td>
+                      <td className="px-2 py-1 whitespace-nowrap">
+                        <span className="font-mono font-semibold">{follower?.bib}</span> {follower?.name}
+                      </td>
+                      {tally.ordinals.map((o) => (
+                        <td key={o.judgeId} className="border-l border-gray-200 px-2 py-1 text-center tabular-nums">
+                          {o.ordinals[p.entryId]}
+                        </td>
+                      ))}
+                      {row?.counts.map((count, index) => {
+                        const decisive = row.majorityAt === index + 1;
+                        const reached = row.majorityAt !== null && index + 1 >= row.majorityAt;
+                        return (
+                          <td
+                            key={index}
+                            className={`border-l border-gray-200 px-2 py-1 text-center tabular-nums whitespace-nowrap ${decisive ? "bg-green-100 font-semibold" : reached ? "" : "text-gray-400"}`}
+                          >
+                            {count}
+                            {reached && count > 0 ? <span className="text-xs text-gray-500"> ({row.sums[index]})</span> : null}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
           {tally.result.unresolved.map((tie) => (
             <div key={tie.places[0]} className="space-y-2 rounded border border-purple-300 bg-purple-50 p-3 text-sm" aria-label={`Tie for places ${tie.places[0]} to ${tie.places[1]}`}>

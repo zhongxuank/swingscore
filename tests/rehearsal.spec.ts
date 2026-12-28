@@ -100,6 +100,10 @@ test("prelim to final, with the chief judge's cut, a draw and published placemen
       for (const [i, couple] of finalCouples.entries()) await a.saveFinalScore(token, couple.id, order[i], at(i));
       await a.submitFinalSheet(token);
     }
+    // A practice judge scores the opposite way and submits. It must change nothing, and nothing waits for it.
+    const practice = await store.addJudge(final.id, { name: "Practice", assignment: "both", isMock: true });
+    const practiceToken = (await store.createAccessLink(final.id, { kind: "judge", judgeId: practice.id })).token;
+    for (const [i, couple] of finalCouples.entries()) await a.saveFinalScore(practiceToken, couple.id, [100, 200, 300][i], at(i));
     await expect(couples.getByText("Scoring has started, so the couples are fixed.")).toBeVisible({ timeout: 20_000 }).catch(async () => {
       await page.reload();
       await expect(page.getByRole("region", { name: "Couples" }).getByText("Scoring has started, so the couples are fixed.")).toBeVisible();
@@ -107,7 +111,8 @@ test("prelim to final, with the chief judge's cut, a draw and published placemen
 
     await page.reload();
     const results = page.getByRole("region", { name: "Final results" });
-    await expect(results.getByLabel("Relative Placement").getByRole("listitem").first()).toContainText("#1 (1 / 102)");
+    await expect(results.getByLabel("Relative Placement").getByRole("row").nth(1)).toContainText("1 Lead 1");
+    await expect(results.getByLabel("Relative Placement").getByRole("row").nth(1)).toContainText("102");
     await results.getByRole("button", { name: "Publish placements" }).click();
     await expect(results.getByText("Published.")).toBeVisible();
 

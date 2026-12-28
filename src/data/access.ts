@@ -16,7 +16,7 @@ export interface AccessView {
     maxPerHeat: number | null;
     chiefJudgeCounts: boolean;
   };
-  judge: { id: string; name: string; assignment: JudgeAssignment; isChief: boolean } | null;
+  judge: { id: string; name: string; assignment: JudgeAssignment; isChief: boolean; isMock?: boolean } | null;
   /** The roles this link covers. */
   roles: DancerRole[];
   competitors: Array<{ id: string; bib: string; role: DancerRole; name: string }>;
@@ -38,7 +38,7 @@ export type CallbackStatus = "advancing" | "alternate" | "out";
 
 /** What the chief judge loads to combine a callback round. */
 export interface RoundScores {
-  judges: Array<{ id: string; name: string; assignment: JudgeAssignment; isChief: boolean }>;
+  judges: Array<{ id: string; name: string; assignment: JudgeAssignment; isChief: boolean; isMock?: boolean }>;
   submissions: Array<{ judgeId: string; role: DancerRole }>;
   scores: Array<{ judgeId: string; competitorId: string; tenths: number }>;
   cuts: Array<{ role: DancerRole; cut: number; alternates: number; decidedAt: string }>;

@@ -187,6 +187,8 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
         name: cleanJudgeName(judge.name),
         assignment: isChief ? ("both" as const) : judge.assignment,
         isChief,
+        // A chief judge always counts as the chief; practice judges are ordinary panel members only.
+        isMock: !isChief && (judge.isMock ?? false),
         order: (counter += 1)
       };
       judges.set(added.id, added);
@@ -209,6 +211,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
         ...judge,
         name: changes.name !== undefined ? cleanJudgeName(changes.name) : judge.name,
         isChief,
+        isMock: isChief ? false : judge.isMock,
         assignment: isChief ? ("both" as const) : (changes.assignment ?? judge.assignment)
       };
       judges.set(id, updated);

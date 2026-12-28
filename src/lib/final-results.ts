@@ -9,7 +9,7 @@ export interface FinalTally {
   problems: string[];
   result: RelativePlacementResult | null;
   /** Each counted judge's ordinals, for the results table. */
-  ordinals: Array<{ judge: string; ordinals: Ordinals }>;
+  ordinals: Array<{ judgeId: string; judge: string; ordinals: Ordinals }>;
 }
 
 /**
@@ -23,7 +23,8 @@ export function tallyFinal(
   scores: FinalScoreRow[],
   chiefJudgeCounts: boolean
 ): FinalTally {
-  const counted = judges.filter((judge) => !judge.isChief || chiefJudgeCounts);
+  // Practice judges never count, and nobody waits for them.
+  const counted = judges.filter((judge) => !judge.isMock && (!judge.isChief || chiefJudgeCounts));
   const submitted = new Set(submissions.map((s) => s.judgeId));
   const waiting = counted.filter((judge) => !submitted.has(judge.id)).map((judge) => judge.name);
   const problems: string[] = [];
@@ -44,10 +45,40 @@ export function tallyFinal(
       problems.push(`${judge.name} has equal scores. Reopen their sheet so they can fix it.`);
       continue;
     }
-    ordinals.push({ judge: judge.name, ordinals: converted.ordinals });
+    ordinals.push({ judgeId: judge.id, judge: judge.name, ordinals: converted.ordinals });
   }
   if (problems.length > 0) return { waiting, problems, result: null, ordinals: [] };
   return { waiting, problems, result: relativePlacement([...coupleIds], ordinals.map((o) => o.ordinals)), ordinals };
+}
+
+export interface MajorityRow {
+  coupleId: string;
+  /** Index k-1: how many judges placed this couple k-th or better. */
+  counts: number[];
+  /** Index k-1: the sum of those judges' placements, used to split equal counts. */
+  sums: number[];
+  /** The first column (1-based place) where the couple has a majority, or null. */
+  majorityAt: number | null;
+}
+
+/**
+ * The working behind Relative Placement, for the results table: for each couple and each place k, how many
+ * judges placed them k-th or better, and the sum of those placements. A majority is more than half the judges.
+ */
+export function majorityTable(coupleIds: string[], ordinals: Ordinals[]): MajorityRow[] {
+  const majority = Math.floor(ordinals.length / 2) + 1;
+  return coupleIds.map((coupleId) => {
+    const places = ordinals.map((sheet) => sheet[coupleId]).filter((p): p is number => p !== undefined);
+    const counts: number[] = [];
+    const sums: number[] = [];
+    for (let k = 1; k <= coupleIds.length; k += 1) {
+      const within = places.filter((p) => p <= k);
+      counts.push(within.length);
+      sums.push(within.reduce((a, b) => a + b, 0));
+    }
+    const index = counts.findIndex((count) => count >= majority);
+    return { coupleId, counts, sums, majorityAt: index === -1 ? null : index + 1 };
+  });
 }
 
 /**
