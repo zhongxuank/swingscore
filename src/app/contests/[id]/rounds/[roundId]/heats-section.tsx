@@ -15,7 +15,7 @@ const judgedCount = (slots: Slots) => slots.filter((s) => !s.redancer).length;
 const redancerCount = (heats: Heat[]) => heats.reduce((sum, h) => sum + [...h.leaders, ...h.followers].filter((s) => s.redancer).length, 0);
 
 /** True when the saved heats judge exactly the dancers in the round now, so nobody was added or removed since. */
-function savedHeatsCurrent(saved: SavedHeat[], competitors: Competitor[]): boolean {
+export function savedHeatsCurrent(saved: SavedHeat[], competitors: Competitor[]): boolean {
   const judged = saved.flatMap((heat) => [...heat.leaders, ...heat.followers].filter((s) => !s.redancer).map((s) => s.competitorId)).sort();
   const everyone = competitors.map((c) => c.id).sort();
   return JSON.stringify(judged) === JSON.stringify(everyone);
