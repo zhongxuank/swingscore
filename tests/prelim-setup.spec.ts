@@ -31,29 +31,35 @@ test("organiser enters competitors, a panel and builds prelim heats with redance
     await page.getByLabel("Paste competitors").fill("");
     await expect(page.getByText("70 leaders, 80 followers")).toBeVisible();
 
-    await page.getByRole("button", { name: "Add Prelim" }).click();
-    await page.getByRole("link", { name: /1\. Prelim/ }).click();
-    const settings = page.getByRole("form", { name: "Prelim settings" });
-    await settings.getByLabel("Yes per judge").fill("9");
-    await settings.getByLabel("Alternates per judge").fill("3");
-    await settings.getByRole("button", { name: "Save round" }).click();
-
-    // Panel: problems shown until there is a chief judge and a judge per role.
-    const panel = page.getByRole("region", { name: "Panel" });
-    await expect(panel.getByLabel("Panel problems")).toContainText("Add a chief judge.");
-    await panel.getByLabel("Chief judge name").fill("Cat");
-    await panel.getByRole("button", { name: "Set chief judge" }).click();
-    await expect(panel.getByText("judges both roles")).toBeVisible();
-    await panel.getByLabel("Judge name", { exact: true }).fill("Lee");
-    await panel.getByRole("button", { name: "Add judge" }).click();
-    await expect(panel.getByLabel("Panel problems")).toContainText("Add 2 more judges for followers.");
-    await panel.getByLabel("Judge name", { exact: true }).fill("Lou");
-    await panel.getByRole("button", { name: "Add judge" }).click();
-    for (const name of ["Fay", "Flo"]) {
-      await panel.getByLabel("Judge name", { exact: true }).fill(name);
-      await panel.getByLabel("New judge's role").selectOption("followers");
-      await panel.getByRole("button", { name: "Add judge" }).click();
+    // Judges go on the contest's list once, then the prelim ticks who judges it.
+    const judges = page.getByRole("region", { name: "Judges" });
+    await judges.getByRole("button", { name: "+ Add new judge" }).click();
+    for (const [index, name] of ["Cat", "Lee", "Lou", "Fay", "Flo"].entries()) {
+      await page.getByLabel("New judge's name").fill(name);
+      await page.getByLabel("New judge's name").press("Enter");
+      await expect(judges.getByText(`${index + 1} on the list`)).toBeVisible();
     }
+    await page.getByLabel("New judge's name").press("Escape");
+    await expect(judges.getByText("5 on the list")).toBeVisible();
+
+    await page.getByRole("button", { name: "+ Add Prelim" }).click();
+    const form = page.getByRole("group", { name: "New Prelim" });
+    await form.getByLabel("Yes per judge").fill("9");
+    await form.getByLabel("Alternates per judge").fill("3");
+    const tick = (name: string) => form.getByRole("listitem").filter({ hasText: name }).getByRole("checkbox").first().check();
+    await expect(form.getByLabel("Panel problems")).toContainText("Add a chief judge.");
+    await tick("Cat");
+    await form.getByLabel("Role for Cat").selectOption("chief");
+    await tick("Lee");
+    await expect(form.getByLabel("Panel problems")).toContainText("Add 2 more judges for followers.");
+    for (const name of ["Lou", "Fay", "Flo"]) await tick(name);
+    await form.getByLabel("Role for Lou").selectOption("leaders");
+    await form.getByLabel("Role for Fay").selectOption("followers");
+    await form.getByLabel("Role for Flo").selectOption("followers");
+    await expect(form.getByText("Panel is complete.")).toBeVisible();
+    await form.getByRole("button", { name: "Add Prelim" }).click();
+    await page.getByRole("link", { name: /1\. Prelim/ }).click();
+    const panel = page.getByRole("region", { name: "Panel" });
     await expect(panel.getByText("Panel is complete.")).toBeVisible();
 
     const heats = page.getByRole("region", { name: "Heats" });

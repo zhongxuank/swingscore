@@ -34,6 +34,8 @@ export interface RoundFacts {
   /** Sheets of counted (not practice) judges. */
   sheetsTotal: number;
   sheetsSubmitted: number;
+  /** Callback rounds: the yes and alternate counts are both filled in. Always true for finals. */
+  countsSet: boolean;
   /** Callback rounds: roles whose cut is decided (0 to 2). */
   cutsDecided: number;
   placementsPublished: boolean;
@@ -75,7 +77,7 @@ export function roundSteps(f: RoundFacts): RoundStep[] {
             label: "Add competitors",
             state: f.entries > 0 ? "done" : "todo",
             detail: f.entries > 0 ? plural(f.entries, "dancer") : undefined,
-            target: { href: `/contests/${f.contestId}` }
+            target: { href: `/contests/${f.contestId}#competitors` }
           }
         : {
             key: "competitors",
@@ -84,6 +86,12 @@ export function roundSteps(f: RoundFacts): RoundStep[] {
             detail: f.entries > 0 ? plural(f.entries, "dancer") : "Waiting for the chief judge's cut",
             target: { href: `/contests/${f.contestId}` }
           },
+      {
+        key: "counts",
+        label: "Set yes and alternates per judge",
+        state: f.countsSet ? "done" : "todo",
+        target: { section: "Round settings" }
+      },
       panel,
       {
         key: "heats",

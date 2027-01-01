@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { validatePanel, type Panel } from "@/core/panel";
 import { STAGE_LABELS } from "@/core/round-rules";
+import { SaveBadge } from "@/components/save-badge";
+import type { SaveState } from "@/components/use-autosave";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
-import type { JudgeAssignment, Round, RoundJudge } from "@/data/types";
-import { LinksSection } from "./links-section";
-
-const ASSIGNMENT_LABELS: Record<JudgeAssignment, string> = { leaders: "Leaders", followers: "Followers", both: "Both roles" };
+import type { Round, RoundJudge } from "@/data/types";
+import { choicesFromJudges, panelChanges, panelFromChoices, pickerNames, type PanelChoice } from "@/lib/panel-choices";
+import { PanelPicker } from "../../panel-picker";
 
 export function toPanel(round: Round, judges: RoundJudge[]): Panel {
   const chief = judges.find((judge) => judge.isChief);
@@ -18,22 +19,19 @@ export function toPanel(round: Round, judges: RoundJudge[]): Panel {
   };
 }
 
+/** The round's panel, ticked from the contest's judge list. Each change saves straight away. */
 export function PanelSection({
   round,
-  onJudges,
-  linksWarning
+  onJudges
 }: {
   round: Round;
   onJudges?: (judges: RoundJudge[]) => void;
-  /** Shown where links are copied, for example when judges would open an empty sheet. */
-  linksWarning?: string | null;
 }) {
   const store = useContestStore();
   const [judges, setJudges] = useState<RoundJudge[] | null>(null);
-  const [name, setName] = useState("");
-  const [assignment, setAssignment] = useState<JudgeAssignment>("leaders");
-  const [chiefName, setChiefName] = useState("");
-  const [practice, setPractice] = useState(false);
+  const [list, setList] = useState<string[]>([]);
+  const [pending, setPending] = useState<PanelChoice[] | null>(null);
+  const [state, setState] = useState<SaveState>("saved");
   const [previous, setPrevious] = useState<Round | null>(null);
   const [copyNote, setCopyNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,13 +39,16 @@ export function PanelSection({
 
   const load = useCallback(async () => {
     try {
-      const list = await store.listJudges(round.id);
-      setJudges(list);
-      onJudges?.(list);
+      const [panel, contestJudges] = await Promise.all([store.listJudges(round.id), store.listContestJudges(round.contestId)]);
+      setJudges(panel);
+      setList(contestJudges.map((j) => j.name));
+      onJudges?.(panel);
+      return panel;
     } catch (problem) {
       setError(errorMessage(problem));
+      return null;
     }
-  }, [store, round.id, onJudges]);
+  }, [store, round.id, round.contestId, onJudges]);
 
   useEffect(() => {
     void load();
@@ -61,174 +62,85 @@ export function PanelSection({
       .catch(() => setPrevious(null));
   }, [store, round.contestId, round.position]);
 
+  /** Saves the picked panel: the smallest set of adds, changes and removals, matched by name. */
+  async function savePanel(next: PanelChoice[]) {
+    if (!judges) return;
+    setPending(next);
+    setState("saving");
+    setError(null);
+    try {
+      for (const change of panelChanges(judges, next)) {
+        if (change.kind === "remove") await store.removeJudge(change.judgeId);
+        else if (change.kind === "update") await store.updateJudge(change.judgeId, change.changes);
+        else await store.addJudge(round.id, change.judge);
+      }
+      await load();
+      setState("saved");
+    } catch (problem) {
+      setError(errorMessage(problem));
+      setState("error");
+      await load();
+    }
+    setPending(null);
+  }
+
   /**
-   * Adds the previous round's panel to this one, skipping names already here. In a final everyone judges couples,
-   * so leader and follower judges become "both"; the organiser then trims or adds to reach an odd panel.
+   * Ticks the previous round's panel here too. In a final everyone judges couples, so leader and follower judges
+   * become judges of both; the organiser then trims or adds to reach an odd panel.
    */
   function copyPanel() {
     if (!previous || !judges) return;
     setCopyNote(null);
-    void run(async () => {
-      const source = await store.listJudges(previous.id);
-      const here = new Set(judges.map((j) => j.name.trim().toLowerCase()));
-      let added = 0;
-      for (const judge of source) {
-        if (here.has(judge.name.trim().toLowerCase())) continue;
-        if (judge.isChief) {
-          if (judges.some((j) => j.isChief)) continue;
-          await store.addJudge(round.id, { name: judge.name, assignment: "both", isChief: true });
-        } else {
-          await store.addJudge(round.id, { name: judge.name, assignment: isCallback ? judge.assignment : "both", isMock: judge.isMock });
-        }
-        added += 1;
+    void (async () => {
+      try {
+        const source = choicesFromJudges(await store.listJudges(previous.id));
+        const current = choicesFromJudges(judges);
+        const added = source.filter((c) => !current.some((h) => h.name.trim().toLowerCase() === c.name.trim().toLowerCase()));
+        const next = [
+          ...current,
+          ...added
+            .filter((c) => c.role !== "chief" || !current.some((h) => h.role === "chief"))
+            .map((c) => (isCallback || c.role === "chief" ? c : { ...c, role: "both" as const }))
+        ];
+        await savePanel(next);
+        setCopyNote(added.length === 0 ? "Everyone on that panel is already here." : `Ticked ${added.length} from the ${STAGE_LABELS[previous.stage]}. Check the panel below.`);
+      } catch (problem) {
+        setError(errorMessage(problem));
       }
-      setCopyNote(added === 0 ? "Everyone on that panel is already here." : `Copied ${added} from the ${STAGE_LABELS[previous.stage]}. Check the panel below.`);
-    });
-  }
-
-  async function run(action: () => Promise<unknown>) {
-    setError(null);
-    try {
-      await action();
-      await load();
-    } catch (problem) {
-      setError(errorMessage(problem));
-    }
-  }
-
-  function onAddJudge(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run(async () => {
-      await store.addJudge(round.id, { name, assignment: isCallback ? assignment : "both", isMock: practice });
-      setName("");
-      setPractice(false);
-    });
-  }
-
-  function onAddChief(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run(async () => {
-      await store.addJudge(round.id, { name: chiefName, assignment: "both", isChief: true });
-      setChiefName("");
-    });
+    })();
   }
 
   if (!judges) return <p className="text-sm text-gray-500">{error ?? "Loading panel…"}</p>;
 
-  const chief = judges.find((judge) => judge.isChief);
-  const others = judges.filter((judge) => !judge.isChief);
-  const problems = validatePanel(round.kind, toPanel(round, judges));
+  const choices = pending ?? choicesFromJudges(judges);
+  const problems = validatePanel(round.kind, panelFromChoices(choices, round.chiefJudgeCounts));
 
   return (
-    <>
     <section className="space-y-3" aria-label="Panel">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">Panel</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          Panel <SaveBadge state={state} />
+        </h2>
         {previous ? (
-          <button type="button" onClick={copyPanel} className="rounded border border-gray-300 px-3 py-1 text-sm">
-            Copy panel from {STAGE_LABELS[previous.stage]}
+          <button type="button" onClick={copyPanel} disabled={state === "saving"} className="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50">
+            Same judges as {STAGE_LABELS[previous.stage]}
           </button>
         ) : null}
       </div>
+      <p className="text-sm text-gray-600">Tick who judges this round. The list comes from the contest page; changes save straight away.</p>
       {copyNote ? <p className="text-sm text-gray-700">{copyNote}</p> : null}
 
-      <div className="rounded border border-gray-200 p-3">
-        <h3 className="text-sm font-semibold">Chief judge</h3>
-        {chief ? (
-          <div className="mt-1 flex items-center justify-between text-sm">
-            <span>
-              {chief.name} <span className="text-gray-500">· judges both roles</span>
-            </span>
-            <button type="button" onClick={() => void run(() => store.removeJudge(chief.id))} className="text-xs text-gray-500 underline">
-              Remove
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={onAddChief} className="mt-2 flex gap-2">
-            <label htmlFor="chief-name" className="sr-only">
-              Chief judge name
-            </label>
-            <input
-              id="chief-name"
-              value={chiefName}
-              onChange={(event) => setChiefName(event.target.value)}
-              placeholder="Name"
-              className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm"
-            />
-            <button type="submit" disabled={chiefName.trim() === ""} className="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50">
-              Set chief judge
-            </button>
-          </form>
-        )}
-      </div>
-
-      <div className="rounded border border-gray-200 p-3">
-        <h3 className="text-sm font-semibold">Judges</h3>
-        {others.length === 0 ? <p className="mt-1 text-sm text-gray-500">No judges yet.</p> : null}
-        <ul className="mt-1 divide-y divide-gray-100 text-sm">
-          {others.map((judge) => (
-            <li key={judge.id} className="flex items-center justify-between gap-2 py-1.5">
-              <span>
-                {judge.name}
-                {judge.isMock ? <span className="ml-2 rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">Practice, never counts</span> : null}
-              </span>
-              <span className="flex items-center gap-3">
-                {isCallback ? (
-                  <select
-                    aria-label={`Role for ${judge.name}`}
-                    value={judge.assignment}
-                    onChange={(event) => void run(() => store.updateJudge(judge.id, { assignment: event.target.value as JudgeAssignment }))}
-                    className="rounded border border-gray-300 px-2 py-0.5"
-                  >
-                    {(["leaders", "followers", "both"] as const).map((value) => (
-                      <option key={value} value={value}>
-                        {ASSIGNMENT_LABELS[value]}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                <button type="button" onClick={() => void run(() => store.removeJudge(judge.id))} className="text-xs text-gray-500 underline">
-                  Remove
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <form onSubmit={onAddJudge} className="mt-2 flex flex-wrap gap-2">
-          <label htmlFor="judge-name" className="sr-only">
-            Judge name
-          </label>
-          <input
-            id="judge-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Judge name"
-            className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 text-sm"
-          />
-          {isCallback ? (
-            <select
-              aria-label="New judge's role"
-              value={assignment}
-              onChange={(event) => setAssignment(event.target.value as JudgeAssignment)}
-              className="rounded border border-gray-300 px-2 py-1 text-sm"
-            >
-              {(["leaders", "followers", "both"] as const).map((value) => (
-                <option key={value} value={value}>
-                  {ASSIGNMENT_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          ) : null}
-          <label className="flex items-center gap-1 text-sm text-gray-700">
-            <input type="checkbox" checked={practice} onChange={(event) => setPractice(event.target.checked)} />
-            Practice
-          </label>
-          <button type="submit" disabled={name.trim() === ""} className="rounded border border-gray-300 px-3 py-1 text-sm disabled:opacity-50">
-            {practice ? "Add practice judge" : "Add judge"}
-          </button>
-        </form>
-      </div>
+      <PanelPicker
+        kind={round.kind}
+        names={pickerNames(list, choices)}
+        choices={choices}
+        onChange={(next) => void savePanel(next)}
+        onAddJudge={async (name) => {
+          await store.addContestJudge(round.contestId, name);
+          setList((current) => [...current, name.trim()]);
+        }}
+        busy={state === "saving"}
+      />
 
       {error ? (
         <p role="alert" className="text-sm text-red-700">
@@ -243,10 +155,8 @@ export function PanelSection({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-green-700">Panel is complete.</p>
+        <p className="text-sm font-medium text-green-700">✓ Panel is complete.</p>
       )}
     </section>
-    <LinksSection round={round} judges={judges} warning={linksWarning ?? null} />
-    </>
   );
 }

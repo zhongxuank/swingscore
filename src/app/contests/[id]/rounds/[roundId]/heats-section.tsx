@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildHeats, checkHeatSizes, defaultHeatSizes, heatCountProblem, suggestedHeatCounts, type Heat, type HeatSizes } from "@/core/heats";
+import { StatusBadge } from "@/components/status-badge";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import { heatSheetPath } from "@/data/heat-sheet-access";
 import { shareOrigin } from "@/lib/share-origin";
@@ -164,6 +165,7 @@ export function HeatsSection({ round, contestName }: { round: Round; contestName
                   type="button"
                   onClick={() => choose(count)}
                   aria-pressed={heatCount === count}
+                  data-step-focus={heatCount === null && count === options[0] ? "" : undefined}
                   className={`rounded border px-3 py-1.5 text-left text-sm ${heatCount === count ? "border-gray-900 bg-gray-900 text-white" : "border-gray-300"}`}
                 >
                   <span className="block font-semibold">
@@ -244,14 +246,19 @@ export function HeatsSection({ round, contestName }: { round: Round; contestName
                 with fewer dancers in a heat gets redancers, and one heat never does.
               </p>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void onSave()}
-                  disabled={busy || !draft || draftIsSaved}
-                  className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {busy ? "Saving…" : draftIsSaved ? "Heats saved" : heats.length > 0 ? "Replace saved heats" : "Save heats"}
-                </button>
+                {draftIsSaved ? (
+                  <StatusBadge tone="ok">Heats saved</StatusBadge>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void onSave()}
+                    disabled={busy || !draft}
+                    data-step-focus=""
+                    className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    {busy ? "Saving…" : heats.length > 0 ? "Replace saved heats" : "Save heats"}
+                  </button>
+                )}
                 <button type="button" onClick={() => choose(heatCount)} className="text-sm text-gray-600 underline">
                   Reset to default split
                 </button>
