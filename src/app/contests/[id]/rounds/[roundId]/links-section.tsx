@@ -5,6 +5,7 @@ import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import type { AccessLinkInfo, AccessLinkTarget, Round, RoundJudge } from "@/data/types";
 import { STAGE_LABELS } from "@/core/round-rules";
 import { accessLinkPath } from "@/lib/access-token";
+import { shareOrigin } from "@/lib/share-origin";
 
 const ROLE_NOTE: Record<RoundJudge["assignment"], string> = { leaders: "leaders", followers: "followers", both: "both roles" };
 
@@ -57,7 +58,7 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
     setError(null);
     try {
       const { token } = await store.createAccessLink(round.id, holder.target);
-      setFresh((current) => ({ ...current, [holder.key]: `${window.location.origin}${accessLinkPath(token)}` }));
+      setFresh((current) => ({ ...current, [holder.key]: `${shareOrigin(window.location.origin)}${accessLinkPath(token)}` }));
       await load();
     } catch (problem) {
       setError(errorMessage(problem));
@@ -80,7 +81,7 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
       const made: Record<string, string> = {};
       for (const holder of targets) {
         const { token } = await store.createAccessLink(round.id, holder.target);
-        made[holder.key] = `${window.location.origin}${accessLinkPath(token)}`;
+        made[holder.key] = `${shareOrigin(window.location.origin)}${accessLinkPath(token)}`;
       }
       setFresh((current) => ({ ...current, ...made }));
       await load();
