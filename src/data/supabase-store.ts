@@ -2,9 +2,9 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { checkNewStage, kindForStage, type RoundKind, type RoundStage } from "@/core/round-rules";
 import { hashAccessToken, newAccessToken } from "@/lib/access-token";
 import { heatsToSlots, slotsToHeats, type HeatSlotRecord } from "./heat-slots";
-import { checkRoundSettings, cleanBib, cleanContestName, cleanJudgeName, compareBibs } from "./settings";
+import { checkRoundSettings, cleanBib, cleanContestName, cleanJudgeName, compareBibs, sameJudgeName } from "./settings";
 import { StoreError, type ContestStore } from "./store";
-import type { AccessLinkInfo, AccessLinkKind, CallbackResultStatus, Competitor, Contest, FinalCouple, RoundCut, RoundResult, SheetSubmission, DancerRole, JudgeAssignment, Round, RoundJudge, RoundSettings, RoundStatus } from "./types";
+import type { AccessLinkInfo, AccessLinkKind, CallbackResultStatus, Competitor, Contest, ContestJudge, FinalCouple, RoundCut, RoundResult, SheetSubmission, DancerRole, JudgeAssignment, Round, RoundJudge, RoundSettings, RoundStatus } from "./types";
 
 interface ContestRow {
   id: string;
@@ -57,11 +57,22 @@ interface LinkRow {
   round_id: string;
   kind: AccessLinkKind;
   judge_id: string | null;
+  token: string | null;
   created_at: string;
 }
 
-const LINK_COLUMNS = "id, round_id, kind, judge_id, created_at";
-const toLink = (row: LinkRow): AccessLinkInfo => ({ id: row.id, roundId: row.round_id, kind: row.kind, judgeId: row.judge_id, createdAt: row.created_at });
+const LINK_COLUMNS = "id, round_id, kind, judge_id, token, created_at";
+const toLink = (row: LinkRow): AccessLinkInfo => ({ id: row.id, roundId: row.round_id, kind: row.kind, judgeId: row.judge_id, token: row.token, createdAt: row.created_at });
+
+interface ContestJudgeRow {
+  id: string;
+  contest_id: string;
+  name: string;
+  created_at: string;
+}
+
+const CONTEST_JUDGE_COLUMNS = "id, contest_id, name, created_at";
+const toContestJudge = (row: ContestJudgeRow): ContestJudge => ({ id: row.id, contestId: row.contest_id, name: row.name, createdAt: row.created_at });
 
 const COMPETITOR_COLUMNS = "id, contest_id, bib, role, name";
 const JUDGE_COLUMNS = "id, round_id, name, assignment, is_chief, is_mock";
@@ -119,6 +130,7 @@ function toStoreError(error: PostgrestError, what: string): Error {
 
 function duplicateMessage(error: PostgrestError): string {
   if (error.message.includes("round_judges_one_chief")) return "This round already has a chief judge.";
+  if (error.message.includes("contest_judges_one_name")) return "That name is already on the judge list.";
   if (error.message.includes("contest_competitors")) return "That bib is already in this contest.";
   return error.message;
 }
@@ -284,6 +296,45 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
       await deleteOne("contest_competitors", id, `Competitor ${id}`);
     },
 
+    async addContestJudge(contestId, name) {
+      await fetchContest(contestId);
+      const row = { contest_id: contestId, name: cleanJudgeName(name) };
+      return toContestJudge(unwrap(await client.from("contest_judges").insert(row).select(CONTEST_JUDGE_COLUMNS).single<ContestJudgeRow>(), "Judge"));
+    },
+
+    async listContestJudges(contestId) {
+      await fetchContest(contestId);
+      const rows = unwrap(
+        await client.from("contest_judges").select(CONTEST_JUDGE_COLUMNS).eq("contest_id", contestId).order("created_at").order("id").returns<ContestJudgeRow[]>(),
+        "Judges"
+      );
+      return rows.map(toContestJudge);
+    },
+
+    async renameContestJudge(id, name) {
+      const clean = cleanJudgeName(name);
+      const old = toContestJudge(unwrap(await client.from("contest_judges").select(CONTEST_JUDGE_COLUMNS).eq("id", id).single<ContestJudgeRow>(), `Judge ${id}`));
+      const renamed = toContestJudge(
+        unwrap(await client.from("contest_judges").update({ name: clean }).eq("id", id).select(CONTEST_JUDGE_COLUMNS).single<ContestJudgeRow>(), `Judge ${id}`)
+      );
+      const roundIds = (await fetchRounds(old.contestId)).map((round) => round.id);
+      if (roundIds.length > 0) {
+        const panel = unwrap(await judgeTable().select(JUDGE_COLUMNS).in("round_id", roundIds).returns<JudgeRow[]>(), "Judges");
+        const matching = panel.filter((member) => sameJudgeName(member.name, old.name)).map((member) => member.id);
+        if (matching.length > 0) {
+          const { error } = await judgeTable().update({ name: clean }).in("id", matching);
+          if (error) throw toStoreError(error, "Judges");
+        }
+      }
+      return renamed;
+    },
+
+    async removeContestJudge(id) {
+      const { data, error } = await client.from("contest_judges").delete().eq("id", id).select("id");
+      if (error) throw toStoreError(error, "Judge");
+      if (!data || data.length === 0) throw new StoreError("not_found", `Judge ${id} not found.`);
+    },
+
     async addJudge(roundId, judge) {
       await fetchRound(roundId);
       const isChief = judge.isChief ?? false;
@@ -311,6 +362,7 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
       const isChief = changes.isChief ?? judge.isChief;
       const patch: Partial<JudgeRow> = { is_chief: isChief, assignment: isChief ? "both" : (changes.assignment ?? judge.assignment) };
       if (isChief) patch.is_mock = false;
+      else if (changes.isMock !== undefined) patch.is_mock = changes.isMock;
       if (changes.name !== undefined) patch.name = cleanJudgeName(changes.name);
       return toJudge(unwrap(await judgeTable().update(patch).eq("id", id).select(JUDGE_COLUMNS).single<JudgeRow>(), `Judge ${id}`));
     },
@@ -349,7 +401,8 @@ export function createSupabaseStore(client: SupabaseClient): ContestStore {
         round_id: roundId,
         kind: target.kind,
         judge_id: target.kind === "judge" ? target.judgeId : null,
-        token_hash: await hashAccessToken(token)
+        token_hash: await hashAccessToken(token),
+        token
       };
       const link = toLink(unwrap(await client.from("round_access_links").insert(row).select(LINK_COLUMNS).single<LinkRow>(), "Link"));
       return { token, link };

@@ -200,12 +200,46 @@ export function runContestStoreContract(name: string, makeStore: () => Promise<C
 
       const listed = await store.listAccessLinks(round.id);
       expect(listed.map((link) => link.id).sort()).toEqual([second.link.id, emcee.link.id].sort());
-      expect(JSON.stringify(listed)).not.toContain(second.token);
+      // The organiser can read a link again later, for example after a reload.
+      expect(listed.find((link) => link.judgeId === lee.id)?.token).toBe(second.token);
+      expect(listed.find((link) => link.kind === "emcee")?.token).toBe(emcee.token);
 
       await store.revokeAccessLink(emcee.link.id);
       expect(await store.listAccessLinks(round.id)).toHaveLength(1);
       await store.removeJudge(lee.id);
       expect(await store.listAccessLinks(round.id)).toEqual([]);
+    });
+    it("keeps a contest judge list with unique names and renames panel members with it", async () => {
+      const store = await makeStore();
+      const contest = await store.createContest("Novice");
+      const other = await store.createContest("Advanced");
+      const cat = await store.addContestJudge(contest.id, "  Cat ");
+      const lee = await store.addContestJudge(contest.id, "Lee");
+      expect(cat).toMatchObject({ name: "Cat", contestId: contest.id });
+      await expect(store.addContestJudge(contest.id, "cat")).rejects.toMatchObject({ code: "invalid" });
+      await expect(store.addContestJudge(contest.id, "  ")).rejects.toMatchObject({ code: "invalid" });
+      await store.addContestJudge(other.id, "Cat");
+      expect((await store.listContestJudges(contest.id)).map((j) => j.name)).toEqual(["Cat", "Lee"]);
+
+      const round = await store.addRound(contest.id, "prelim");
+      await store.addJudge(round.id, { name: "Lee", assignment: "leaders" });
+      await store.addJudge(round.id, { name: "Cat", assignment: "both", isChief: true });
+      expect((await store.renameContestJudge(lee.id, "Leela")).name).toBe("Leela");
+      expect((await store.listJudges(round.id)).map((j) => j.name)).toEqual(["Cat", "Leela"]);
+      await expect(store.renameContestJudge(lee.id, "CAT")).rejects.toMatchObject({ code: "invalid" });
+
+      await store.removeContestJudge(cat.id);
+      expect((await store.listContestJudges(contest.id)).map((j) => j.name)).toEqual(["Leela"]);
+      expect(await store.listJudges(round.id)).toHaveLength(2);
+      await expect(store.removeContestJudge(cat.id)).rejects.toMatchObject({ code: "not_found" });
+    });
+    it("changes whether a judge is a practice judge", async () => {
+      const store = await makeStore();
+      const contest = await store.createContest("Novice");
+      const round = await store.addRound(contest.id, "prelim");
+      const lee = await store.addJudge(round.id, { name: "Lee", assignment: "leaders" });
+      expect((await store.updateJudge(lee.id, { isMock: true })).isMock).toBe(true);
+      expect((await store.updateJudge(lee.id, { isMock: false })).isMock).toBe(false);
     });
     it("makes a public heat list link that can be read back and replaced", async () => {
       const store = await makeStore();
