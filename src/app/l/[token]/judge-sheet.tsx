@@ -1,43 +1,25 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MarkStatus } from "@/core/callback";
 import { MAX_SCORE } from "@/core/score";
 import { useAccessStore } from "@/components/use-access";
 import type { AccessView } from "@/data/access";
 import type { DancerRole } from "@/data/types";
 import { buildRoleSheet, listRows, sheetMarks, submitProblems, type ListMode } from "@/lib/judge-sheet";
-import { createScoreQueue, type QueueState } from "@/lib/score-queue";
+import type { PendingScore } from "@/lib/score-queue";
 import { STAGE_LABELS } from "@/core/round-rules";
-import { ListModeBar, ListModeSegs, NamesToggle, Seg, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
+import { ListModeBar, ListModeSegs, NamesToggle, Seg, SheetName, SheetTitle, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
 import { HomeScreenHint } from "./home-screen-hint";
 import { ScoreTrack } from "./score-track";
+import { SaveStatus } from "./save-status";
+import { useScoreQueue } from "./use-score-queue";
 
 const FILL: Record<MarkStatus | "none", string> = { yes: "bg-green-200", alt: "bg-yellow-200", no: "bg-red-200", none: "bg-gray-200" };
 
 type RoleView = "both" | DancerRole;
 
 const ROLE_TITLE: Record<DancerRole, string> = { leader: "Leaders", follower: "Followers" };
-
-export function queueStorage(token: string, kind = "scores") {
-  const key = `swingscore-${kind}-${token.slice(0, 16)}`;
-  return {
-    read: () => {
-      try {
-        return window.localStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    },
-    write: (value: string) => {
-      try {
-        window.localStorage.setItem(key, value);
-      } catch {
-        // No storage (private mode): changes still send, they just don't survive a reload.
-      }
-    }
-  };
-}
 
 function defaultRoleView(view: AccessView): RoleView {
   if (view.roles.length < 2) return view.roles[0];
@@ -55,7 +37,6 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
   const [names, setNames] = useShowNames();
   const [heatNumber, setHeatNumber] = useState(1);
   const [scores, setScores] = useState<Map<string, number>>(() => new Map(view.scores.map((s) => [s.competitorId, s.tenths])));
-  const [queueState, setQueueState] = useState<QueueState>({ status: "saved", pending: [], rejected: null });
   const [submitted, setSubmitted] = useState<Set<DancerRole>>(() => new Set(view.submitted));
   const [confirming, setConfirming] = useState<DancerRole | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -63,8 +44,8 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
   const [hintDismissed, setHintDismissed] = useState(false);
   const compact = useCompact();
   const hidden = useHideOnScroll();
-  const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
   const lastChange = useRef(0);
+  const heatStrip = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const update = () => setNarrow(isNarrowPortrait());
@@ -73,30 +54,15 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  // Start the save queue once. Unsent changes from an earlier visit win over what the server sent.
+  const send = useCallback(
+    (change: PendingScore) => access.saveScore(token, change.competitorId, change.tenths, change.changedAt),
+    [access, token]
+  );
+  const { state: queueState, enqueue } = useScoreQueue(token, "scores", send, setScores);
+
   useEffect(() => {
-    const queue = createScoreQueue({
-      storage: queueStorage(token),
-      send: (change) => access.saveScore(token, change.competitorId, change.tenths, change.changedAt),
-      onChange: setQueueState
-    });
-    queueRef.current = queue;
-    const unsent = queue.state().pending;
-    if (unsent.length > 0) {
-      setScores((current) => {
-        const next = new Map(current);
-        for (const change of unsent) {
-          if (change.tenths === null) next.delete(change.competitorId);
-          else next.set(change.competitorId, change.tenths);
-        }
-        return next;
-      });
-      queue.retry();
-    }
-    const onOnline = () => queue.retry();
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, [access, token]);
+    heatStrip.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [heatNumber, mode]);
 
   const isChief = view.judge?.isChief ?? false;
   const shownRoles: DancerRole[] = roleView === "both" ? view.roles : [roleView];
@@ -131,7 +97,7 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
       return next;
     });
     setConfirming(null);
-    queueRef.current?.enqueue({ competitorId, tenths: value, changedAt: new Date(now).toISOString() });
+    enqueue({ competitorId, tenths: value, changedAt: new Date(now).toISOString() });
   }
 
   async function onSubmit(role: DancerRole) {
@@ -142,7 +108,7 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
     setConfirming(null);
     setSubmitError(null);
     if (queueState.pending.length > 0) {
-      setSubmitError("Some scores are still saving. Submit again once the status shows Saved.");
+      setSubmitError("Some scores are still saving. Submit again once the status shows All saved.");
       return;
     }
     try {
@@ -162,8 +128,6 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
     }
   }
 
-  const statusText =
-    queueState.status === "saved" ? "Saved" : queueState.status === "saving" ? "Saving…" : `Offline, ${queueState.pending.length} waiting`;
   const tieMessages = shown
     .filter((r) => r.tiedBibs.size > 0)
     .map((r) => `${multi ? `${ROLE_TITLE[r.role]}: ` : ""}${isChief ? "Equal scores" : "Tie across a boundary"}: ${[...r.tiedBibs].join(", ")}`);
@@ -174,11 +138,7 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
     view.round.yesCount !== null ? ` · Yes: ${view.round.yesCount} · Alt: ${view.round.altCount}` : ""
   }`;
 
-  const status = (
-    <span aria-live="polite" role="status" className={`shrink-0 ${queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}`}>
-      {statusText}
-    </span>
-  );
+  const status = <SaveStatus state={queueState} />;
   const namesToggle = <NamesToggle names={names} onChange={setNames} short={compact} />;
   const listSegs = <ListModeSegs mode={listMode} onChange={setListMode} />;
   const twoRoles = view.roles.length > 1;
@@ -205,27 +165,38 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
         ))}
       </div>
     ) : null;
+  // With many heats the strip scrolls sideways: All comes first so it is always in reach, finished heats get a tick,
+  // labels shorten past five heats, and the chosen heat scrolls into view.
+  const heatDone = (n: number) =>
+    shown.every((r) => (r.sheet.heats.find((h) => h.number === n)?.rows ?? []).every((row) => row.redancer || scores.has(row.competitorId)));
+  const shortHeats = compact || heatNumbers.length > 5;
+  const heatButton = (key: string, pressed: boolean, done: boolean, label: string, text: string, onClick: () => void) => (
+    <button
+      key={key}
+      type="button"
+      aria-pressed={pressed}
+      aria-label={label}
+      onClick={onClick}
+      className={`shrink-0 whitespace-nowrap rounded text-sm ${compact ? "h-8 px-2" : "h-9 min-w-12 flex-1 px-2"} ${
+        pressed ? "bg-gray-900 font-semibold text-white" : done ? "border border-green-400 bg-green-50 text-green-800" : "border border-gray-300 bg-white"
+      }`}
+    >
+      {text}
+      {done ? " ✓" : ""}
+    </button>
+  );
   const heatSegs = (
-    <div className={`flex min-w-0 gap-1 overflow-x-auto ${compact ? "" : "flex-1"}`} role="group" aria-label="View">
-      {heatNumbers.map((n) => (
-        <Seg
-          key={n}
-          pressed={mode === "heat" && activeHeat === n}
-          onClick={() => {
-            setMode("heat");
-            setHeatNumber(n);
-          }}
-          label={`Heat ${n}`}
-          className={compact ? "px-2" : "h-9 min-w-14 flex-1 px-2"}
-        >
-          {compact ? `H${n}` : `Heat ${n}`}
-        </Seg>
-      ))}
-      <Seg pressed={mode === "all"} onClick={() => setMode("all")} label="Overall" className={compact ? "px-2" : "h-9 min-w-14 flex-1 px-2"}>
-        All
-      </Seg>
+    <div ref={heatStrip} className={`flex min-w-0 gap-1 overflow-x-auto ${compact ? "" : "flex-1"}`} role="group" aria-label="View">
+      {heatButton("all", mode === "all", false, "Overall", "All", () => setMode("all"))}
+      {heatNumbers.map((n) =>
+        heatButton(`h${n}`, mode === "heat" && activeHeat === n, heatDone(n), `Heat ${n}`, shortHeats ? `H${n}` : `Heat ${n}`, () => {
+          setMode("heat");
+          setHeatNumber(n);
+        })
+      )}
     </div>
   );
+  const nextHeat = heatNumbers.find((n) => n > activeHeat);
   // One line for ties and what still blocks Done. It always keeps its height, so the rows never jump.
   const notes = [...tieMessages, ...problemMessages].join(" · ");
 
@@ -253,6 +224,7 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
               {submits}
             </div>
             <div className="flex min-h-4 items-center gap-2 text-xs">
+              <SheetName name={view.judge?.name} isChief={isChief} />
               {twoRoles ? listSegs : null}
               {status}
               <p className="min-w-0 flex-1 truncate text-right text-purple-800" aria-live="polite" title={notes}>
@@ -264,9 +236,7 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
           <>
             <div className="flex items-center gap-2">
               {tabs}
-              <p className="min-w-0 flex-1 truncate text-sm font-medium">
-                {view.contest.name} · {STAGE_LABELS[view.round.stage]} – {roleLine} · {view.judge?.name}
-              </p>
+              <SheetTitle name={view.judge?.name} isChief={isChief} detail={`${STAGE_LABELS[view.round.stage]} – ${roleLine} · ${view.contest.name}`} />
               {namesToggle}
               {submits}
             </div>
@@ -383,6 +353,20 @@ export function JudgeSheet({ token, view, onReload, tabs }: { token: string; vie
         })}
       </div>
 
+      {mode === "heat" && nextHeat !== undefined ? (
+        <div className="px-2 pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              setHeatNumber(nextHeat);
+              window.scrollTo({ top: 0 });
+            }}
+            className="h-11 w-full rounded border border-gray-300 bg-white text-sm font-medium"
+          >
+            Next: Heat {nextHeat} →
+          </button>
+        </div>
+      ) : null}
       {unlocked.length === 0 ? (
         <div className="px-4 py-3">
           <button type="button" onClick={() => void onReload()} className="text-sm text-gray-600 underline">

@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_SCORE } from "@/core/score";
 import { useAccessStore } from "@/components/use-access";
 import type { AccessView } from "@/data/access";
-import { createScoreQueue, type QueueState } from "@/lib/score-queue";
-import { queueStorage } from "./judge-sheet";
+import type { PendingScore } from "@/lib/score-queue";
 import { listRows, type ListMode } from "@/lib/judge-sheet";
-import { ListModeBar, ListModeSegs, NamesToggle, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
+import { ListModeBar, ListModeSegs, NamesToggle, SheetTitle, SubmitButton, useCompact, useHideOnScroll, useShowNames } from "./sheet-controls";
 import { HomeScreenHint } from "./home-screen-hint";
 import { ScoreTrack } from "./score-track";
+import { SaveStatus } from "./save-status";
+import { useScoreQueue } from "./use-score-queue";
 
 const ordinal = (n: number) => {
   const tail = n % 100;
@@ -21,40 +22,20 @@ const ordinal = (n: number) => {
 export function FinalSheet({ token, view, onReload, tabs }: { token: string; view: AccessView; onReload: () => Promise<void>; tabs?: ReactNode }) {
   const access = useAccessStore();
   const [scores, setScores] = useState<Map<string, number>>(() => new Map(view.finalScores.map((s) => [s.coupleId, s.tenths])));
-  const [queueState, setQueueState] = useState<QueueState>({ status: "saved", pending: [], rejected: null });
   const [submitted, setSubmitted] = useState(view.finalSubmitted);
   const [listMode, setListMode] = useState<ListMode>("all");
   const [names, setNames] = useShowNames();
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const queueRef = useRef<ReturnType<typeof createScoreQueue> | null>(null);
   const lastChange = useRef(0);
   const compact = useCompact();
   const hidden = useHideOnScroll();
 
-  useEffect(() => {
-    const queue = createScoreQueue({
-      storage: queueStorage(token, "final"),
-      send: (change) => access.saveFinalScore(token, change.competitorId, change.tenths, change.changedAt),
-      onChange: setQueueState
-    });
-    queueRef.current = queue;
-    const unsent = queue.state().pending;
-    if (unsent.length > 0) {
-      setScores((current) => {
-        const next = new Map(current);
-        for (const change of unsent) {
-          if (change.tenths === null) next.delete(change.competitorId);
-          else next.set(change.competitorId, change.tenths);
-        }
-        return next;
-      });
-      queue.retry();
-    }
-    const onOnline = () => queue.retry();
-    window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, [access, token]);
+  const send = useCallback(
+    (change: PendingScore) => access.saveFinalScore(token, change.competitorId, change.tenths, change.changedAt),
+    [access, token]
+  );
+  const { state: queueState, enqueue } = useScoreQueue(token, "final", send, setScores);
 
   const people = useMemo(() => new Map(view.competitors.map((c) => [c.id, c])), [view.competitors]);
   const locked = submitted || view.round.status === "complete";
@@ -87,7 +68,7 @@ export function FinalSheet({ token, view, onReload, tabs }: { token: string; vie
       return next;
     });
     setConfirming(false);
-    queueRef.current?.enqueue({ competitorId: coupleId, tenths: value, changedAt: new Date(now).toISOString() });
+    enqueue({ competitorId: coupleId, tenths: value, changedAt: new Date(now).toISOString() });
   }
 
   async function onSubmit() {
@@ -98,7 +79,7 @@ export function FinalSheet({ token, view, onReload, tabs }: { token: string; vie
     setConfirming(false);
     setSubmitError(null);
     if (queueState.pending.length > 0) {
-      setSubmitError("Some scores are still saving. Submit again once the status shows Saved.");
+      setSubmitError("Some scores are still saving. Submit again once the status shows All saved.");
       return;
     }
     try {
@@ -109,25 +90,19 @@ export function FinalSheet({ token, view, onReload, tabs }: { token: string; vie
     }
   }
 
-  const statusText =
-    queueState.status === "saved" ? "Saved" : queueState.status === "saving" ? "Saving…" : `Offline, ${queueState.pending.length} waiting`;
 
   return (
     <main className={`flex min-h-[100dvh] flex-col ${compact ? "pb-2" : "pb-16"}`}>
       <div className={`sticky top-0 z-10 space-y-1.5 border-b border-gray-200 bg-white px-2 py-1.5 transition-transform duration-200 ${hidden ? "-translate-y-full" : ""}`}>
         <div className="flex items-center gap-2">
           {tabs}
-          <p className="min-w-0 flex-1 truncate text-sm font-medium">
-            {view.contest.name} · Final · {view.judge?.name}
-          </p>
+          <SheetTitle name={view.judge?.name} isChief={view.judge?.isChief} detail={`Final · ${view.contest.name}`} />
           <NamesToggle names={names} onChange={setNames} />
           {!locked ? <SubmitButton short="" label="final" confirmLabel="Tap again to submit the final" confirming={confirming} disabled={problem !== null} onClick={() => void onSubmit()} /> : null}
         </div>
         <div className="flex items-center justify-between gap-2 text-xs">
           {compact ? <ListModeSegs mode={listMode} onChange={setListMode} /> : null}
-          <span role="status" aria-live="polite" className={queueState.status === "offline" ? "font-semibold text-red-700" : "text-gray-600"}>
-            {statusText}
-          </span>
+          <SaveStatus state={queueState} />
           <span className="flex-1 text-right text-gray-600">
             Couples: {view.couples.length} · Scored: {view.couples.length - missing}
           </span>

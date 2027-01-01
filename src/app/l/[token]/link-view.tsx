@@ -11,7 +11,29 @@ import { JudgeSheet } from "./judge-sheet";
 import { ReviewView } from "./review-view";
 import { ChiefTabs, type ChiefTab } from "./sheet-controls";
 
-type State = { kind: "loading" } | { kind: "bad" } | { kind: "error"; message: string } | { kind: "ready"; view: AccessView };
+type State = { kind: "loading" } | { kind: "bad" } | { kind: "error"; message: string } | { kind: "ready"; view: AccessView; offline?: boolean };
+
+/** The last sheet this phone loaded for a link, so a reload with no signal still opens the sheet. */
+function viewCache(token: string) {
+  const key = `swingscore-view-${token.slice(0, 16)}`;
+  return {
+    read(): AccessView | null {
+      try {
+        const raw = window.localStorage.getItem(key);
+        return raw ? (JSON.parse(raw) as AccessView) : null;
+      } catch {
+        return null;
+      }
+    },
+    write(view: AccessView) {
+      try {
+        window.localStorage.setItem(key, JSON.stringify(view));
+      } catch {
+        // No storage: a reload without signal shows the error instead.
+      }
+    }
+  };
+}
 
 export function LinkView({ token, initialTab = "score" }: { token: string; initialTab?: ChiefTab }) {
   const access = useAccessStore();
@@ -23,6 +45,7 @@ export function LinkView({ token, initialTab = "score" }: { token: string; initi
   const load = useCallback(async () => {
     try {
       const view = await access.load(token);
+      if (view) viewCache(token).write(view);
       setState(view ? { kind: "ready", view } : { kind: "bad" });
       // Once the result is decided, a judge link opens on the review. Before that (or if it fails) nothing changes.
       if (view?.kind === "judge") {
@@ -32,13 +55,32 @@ export function LinkView({ token, initialTab = "score" }: { token: string; initi
       }
       firstLoad.current = false;
     } catch (error) {
-      setState({ kind: "error", message: error instanceof Error ? error.message : "Could not load this link." });
+      const cached = viewCache(token).read();
+      if (cached) {
+        // Keep the sheet on screen; scores entered now wait on the phone until the connection is back.
+        setState((current) => (current.kind === "ready" ? { ...current, offline: true } : { kind: "ready", view: cached, offline: true }));
+      } else {
+        setState({ kind: "error", message: error instanceof Error ? error.message : "Could not load this link." });
+      }
     }
   }, [access, token]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // While showing a saved copy, keep trying to load the real sheet.
+  const offline = state.kind === "ready" && state.offline === true;
+  useEffect(() => {
+    if (!offline) return;
+    const retry = () => void load();
+    const timer = window.setInterval(retry, 15000);
+    window.addEventListener("online", retry);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", retry);
+    };
+  }, [offline, load]);
 
   if (state.kind === "loading") return <p className="p-6 text-sm text-gray-500">Loading…</p>;
   if (state.kind === "bad") {
@@ -71,6 +113,11 @@ export function LinkView({ token, initialTab = "score" }: { token: string; initi
   );
   return (
     <div className={`mx-auto ${view.judge?.isChief ? "max-w-6xl" : "max-w-3xl"}`}>
+      {offline ? (
+        <p role="alert" className="bg-red-600 px-3 py-1.5 text-xs font-medium text-white">
+          No connection. This is your sheet as last loaded. Keep scoring: scores stay on this phone and send when the signal is back.
+        </p>
+      ) : null}
       <header className={view.kind === "emcee" ? "border-b border-gray-200 px-4 py-3" : "sr-only"}>
         <p className="text-xs text-gray-500">
           {view.contest.name} · {STAGE_LABELS[view.round.stage]}

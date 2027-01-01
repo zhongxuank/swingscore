@@ -102,4 +102,27 @@ describe("score queue", () => {
     expect(sent).toEqual([1, 2]);
     expect(queue.state().pending).toEqual([]);
   });
+
+  it("treats a send with no answer as lost and retries it", async () => {
+    const timers: Array<() => void> = [];
+    let calls = 0;
+    const queue = createScoreQueue({
+      storage: { read: () => null, write: () => undefined },
+      send: () => {
+        calls += 1;
+        return calls === 1 ? new Promise<void>(() => undefined) : Promise.resolve();
+      },
+      onChange: () => undefined,
+      timeoutMs: 5,
+      schedule: (fn) => timers.push(fn)
+    });
+    queue.enqueue({ competitorId: "a", tenths: 1, changedAt: at(1) });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(queue.state()).toMatchObject({ status: "offline", pending: [{ competitorId: "a" }] });
+    expect(timers).toHaveLength(1);
+    timers[0]();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toBe(2);
+    expect(queue.state()).toMatchObject({ status: "saved", pending: [] });
+  });
 });

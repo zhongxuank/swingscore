@@ -5,6 +5,7 @@ import { useAccessStore } from "@/components/use-access";
 import type { AccessView, RoundScores } from "@/data/access";
 import type { DancerRole } from "@/data/types";
 import { roleResults, type RoleResults } from "@/lib/chief-results";
+import { SheetTitle } from "./sheet-controls";
 
 const ROLE_TITLE: Record<DancerRole, string> = { leader: "Leaders", follower: "Followers" };
 const STATUS_STYLE = { advancing: "bg-green-100 text-green-900", alternate: "bg-yellow-100 text-yellow-900", out: "text-gray-500" } as const;
@@ -53,7 +54,7 @@ export function ChiefTools({ token, view, onReload, tabs }: { token: string; vie
       {tabs ? (
         <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-gray-200 bg-white px-2 py-1.5">
           {tabs}
-          <p className="min-w-0 flex-1 truncate text-sm font-medium">Counts and cut · {view.judge?.name}</p>
+          <SheetTitle name={view.judge?.name} isChief detail="Counts and cut" />
         </div>
       ) : null}
       <div className="space-y-4 px-4">
