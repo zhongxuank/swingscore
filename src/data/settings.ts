@@ -39,5 +39,10 @@ export function cleanJudgeName(name: string): string {
   return trimmed;
 }
 
+/** Two judge names are the same person when they match ignoring case and spaces at the ends. */
+export function sameJudgeName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
 /** Bib order: numeric where bibs are numbers, so 9 comes before 10. */
 export const compareBibs = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });

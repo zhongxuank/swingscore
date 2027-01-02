@@ -9,7 +9,7 @@ const TEMPLATE_HREF = `data:text/csv;charset=utf-8,${encodeURIComponent(COMPETIT
 
 const ROLE_LABEL: Record<DancerRole, string> = { leader: "Leader", follower: "Follower" };
 
-export function CompetitorsSection({ contestId }: { contestId: string }) {
+export function CompetitorsSection({ contestId, onCount }: { contestId: string; onCount?: (count: number) => void }) {
   const store = useContestStore();
   const [competitors, setCompetitors] = useState<Competitor[] | null>(null);
   const [text, setText] = useState("");
@@ -19,11 +19,13 @@ export function CompetitorsSection({ contestId }: { contestId: string }) {
 
   const load = useCallback(async () => {
     try {
-      setCompetitors(await store.listCompetitors(contestId));
+      const list = await store.listCompetitors(contestId);
+      setCompetitors(list);
+      onCount?.(list.length);
     } catch (problem) {
       setProblems([errorMessage(problem)]);
     }
-  }, [store, contestId]);
+  }, [store, contestId, onCount]);
 
   useEffect(() => {
     void load();
@@ -68,8 +70,9 @@ export function CompetitorsSection({ contestId }: { contestId: string }) {
   const followers = competitors?.filter((c) => c.role === "follower") ?? [];
 
   return (
-    <section className="space-y-3">
+    <section id="competitors" className="space-y-3 rounded-lg border border-gray-200 p-4" aria-label="Competitors">
       <h2 className="text-lg font-semibold">
+        <span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-gray-900 text-sm text-white">1</span>
         Competitors{" "}
         {competitors ? (
           <span className="text-sm font-normal text-gray-500">
@@ -77,6 +80,7 @@ export function CompetitorsSection({ contestId }: { contestId: string }) {
           </span>
         ) : null}
       </h2>
+      <p className="text-sm text-gray-600">Add every dancer first. The first round&apos;s heats are built from this list.</p>
 
       <form onSubmit={onAdd} className="space-y-2">
         <label htmlFor="competitor-lines" className="block text-sm font-medium">
@@ -92,6 +96,7 @@ export function CompetitorsSection({ contestId }: { contestId: string }) {
         </p>
         <textarea
           id="competitor-lines"
+          data-step-focus={competitors && competitors.length === 0 ? "" : undefined}
           rows={5}
           value={text}
           onChange={(event) => setText(event.target.value)}

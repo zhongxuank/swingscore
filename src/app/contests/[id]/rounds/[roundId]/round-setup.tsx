@@ -12,6 +12,7 @@ import { FinalResultsSection } from "./final-results-section";
 import { ProgressSection } from "./progress-section";
 import { HeatsSection } from "./heats-section";
 import { NextRoundSection } from "./next-round-section";
+import { LinksSection } from "./links-section";
 import { PanelSection } from "./panel-section";
 import { RoundSettingsForm } from "./round-settings-form";
 import { RoundStepsBar, useRoundFacts } from "./round-steps-bar";
@@ -42,13 +43,9 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
     void load();
   }, [load]);
 
+  /** Throws on failure so the settings form shows "Not saved" and tries again. */
   async function saveSettings(settings: RoundSettings) {
-    setError(null);
-    try {
-      setRound(await store.updateRoundSettings(roundId, settings));
-    } catch (problem) {
-      setError(errorMessage(problem));
-    }
+    setRound(await store.updateRoundSettings(roundId, settings));
   }
 
   if (missing) {
@@ -76,9 +73,10 @@ export function RoundSetup({ contestId, roundId }: { contestId: string; roundId:
         </p>
       ) : null}
 
-      <RoundSettingsForm key={`${round.id}-${round.yesCount}-${round.altCount}-${round.chiefJudgeCounts}`} round={round} onSave={saveSettings} />
-      <PanelSection round={round} onJudges={setJudges} linksWarning={facts ? emptySheetWarning(facts) : null} />
+      <RoundSettingsForm key={round.id} round={round} onSave={saveSettings} />
+      <PanelSection round={round} onJudges={setJudges} />
       {round.kind === "callback" ? <HeatsSection round={round} contestName={contest.name} /> : <CouplesSection round={round} />}
+      <LinksSection round={round} judges={judges} warning={facts ? emptySheetWarning(facts) : null} />
       <ProgressSection round={round} judges={judges} />
       {round.kind === "callback" ? <CallbackResultsSection round={round} /> : <FinalResultsSection round={round} judges={judges} />}
       {round.kind === "callback" ? <NextRoundSection round={round} /> : null}

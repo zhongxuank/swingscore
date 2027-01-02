@@ -1,9 +1,9 @@
 import { checkNewStage, kindForStage, type RoundStage } from "@/core/round-rules";
 import { StoreError, type ContestStore } from "./store";
-import { checkRoundSettings, cleanBib, cleanContestName, cleanJudgeName, compareBibs } from "./settings";
+import { checkRoundSettings, cleanBib, cleanContestName, cleanJudgeName, compareBibs, sameJudgeName } from "./settings";
 import { heatsToSlots, slotsToHeats, type HeatSlotRecord } from "./heat-slots";
 import { hashAccessToken, newAccessToken } from "@/lib/access-token";
-import type { AccessLinkInfo, Competitor, Contest, FinalCouple, FinalPlacement, Round, RoundJudge, RoundResult, RoundSettings } from "./types";
+import type { AccessLinkInfo, Competitor, Contest, ContestJudge, FinalCouple, FinalPlacement, Round, RoundJudge, RoundResult, RoundSettings } from "./types";
 
 /** In-memory store for tests and offline development. Holds the same rules the database version must hold. */
 export function createMemoryStore(now: () => Date = () => new Date()): ContestStore {
@@ -11,6 +11,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
   const rounds = new Map<string, Round>();
   const competitors = new Map<string, Competitor>();
   const judges = new Map<string, RoundJudge & { order: number }>();
+  const contestJudges = new Map<string, ContestJudge & { order: number }>();
   const heatSlots = new Map<string, HeatSlotRecord[]>();
   const links = new Map<string, AccessLinkInfo & { tokenHash: string }>();
   const heatSheetLinks = new Map<string, string>();
@@ -178,6 +179,53 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
       for (const [roundId, slots] of heatSlots) heatSlots.set(roundId, slots.filter((slot) => slot.competitorId !== id));
     },
 
+    async addContestJudge(contestId, name) {
+      getContest(contestId);
+      const clean = cleanJudgeName(name);
+      if ([...contestJudges.values()].some((j) => j.contestId === contestId && sameJudgeName(j.name, clean))) {
+        throw new StoreError("invalid", `${clean} is already on the judge list.`);
+      }
+      const added = { id: nextId("contest-judge"), contestId, name: clean, createdAt: stamp(), order: (counter += 1) };
+      contestJudges.set(added.id, added);
+      const { order: _order, ...judge } = added;
+      void _order;
+      return judge;
+    },
+
+    async listContestJudges(contestId) {
+      getContest(contestId);
+      return [...contestJudges.values()]
+        .filter((j) => j.contestId === contestId)
+        .sort((a, b) => a.order - b.order)
+        .map(({ order: _order, ...judge }) => {
+          void _order;
+          return judge;
+        });
+    },
+
+    async renameContestJudge(id, name) {
+      const judge = contestJudges.get(id);
+      if (!judge) throw new StoreError("not_found", `Judge ${id} not found.`);
+      const clean = cleanJudgeName(name);
+      if ([...contestJudges.values()].some((j) => j.id !== id && j.contestId === judge.contestId && sameJudgeName(j.name, clean))) {
+        throw new StoreError("invalid", `${clean} is already on the judge list.`);
+      }
+      for (const [panelId, member] of judges) {
+        if (getRound(member.roundId).contestId === judge.contestId && sameJudgeName(member.name, judge.name)) {
+          judges.set(panelId, { ...member, name: clean });
+        }
+      }
+      const renamed = { ...judge, name: clean };
+      contestJudges.set(id, renamed);
+      const { order: _order, ...info } = renamed;
+      void _order;
+      return info;
+    },
+
+    async removeContestJudge(id) {
+      if (!contestJudges.delete(id)) throw new StoreError("not_found", `Judge ${id} not found.`);
+    },
+
     async addJudge(roundId, judge) {
       getRound(roundId);
       const isChief = judge.isChief ?? false;
@@ -212,7 +260,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
         ...judge,
         name: changes.name !== undefined ? cleanJudgeName(changes.name) : judge.name,
         isChief,
-        isMock: isChief ? false : judge.isMock,
+        isMock: isChief ? false : (changes.isMock ?? judge.isMock),
         assignment: isChief ? ("both" as const) : (changes.assignment ?? judge.assignment)
       };
       judges.set(id, updated);
@@ -246,7 +294,7 @@ export function createMemoryStore(now: () => Date = () => new Date()): ContestSt
         if (link.roundId === roundId && link.kind === target.kind && link.judgeId === judgeId) links.delete(id);
       }
       const token = newAccessToken();
-      const link = { id: nextId("link"), roundId, kind: target.kind, judgeId, createdAt: stamp(), tokenHash: await hashAccessToken(token) };
+      const link = { id: nextId("link"), roundId, kind: target.kind, judgeId, token, createdAt: stamp(), tokenHash: await hashAccessToken(token) };
       links.set(link.id, link);
       const { tokenHash: _hash, ...info } = link;
       void _hash;

@@ -8,7 +8,7 @@ Live scoring for West Coast Swing contests: phone judging, chief judge cuts, fin
 
 ## What it does
 
-- **Organiser** signs in with an email link, adds a contest, pastes the dancer list, builds heats, sets the judging panel and makes a private link for each judge. A public heat list link shows dancers which heat they are in.
+- **Organiser** signs in with an email link, adds a contest, pastes the dancer list, adds the judges once, then adds each round and ticks who judges it. On a round's page they build heats and make a private link for each judge (links stay on the page to copy again). Settings and panels save by themselves. A public heat list link shows dancers which heat they are in.
 - **Judges** score on their phones from that link, with no account: double-tap a dancer's bar to score out of 100, then press and drag to fine-tune. Scores save as they go and keep working through a dropped connection.
 - **Chief judge** sets the Yes and Alternate counts, sees every judge's marks combined into one ranking per role, and decides the cut. Their own raw scores break ties.
 - **Finals**: partners are drawn, judges score couples, and placements come from Relative Placement per the WSDC rules. Judges can then compare their marks or placings with the result.
@@ -19,7 +19,7 @@ Live scoring for West Coast Swing contests: phone judging, chief judge cuts, fin
 
 ## How it's built
 
-Next.js (App Router) on Vercel, with Supabase for the database and organiser sign-in. Judges have no accounts: each private link carries a random token, and database functions check it on every call. Only a hash of the token is stored.
+Next.js (App Router) on Vercel, with Supabase for the database and organiser sign-in. Judges have no accounts: each private link carries a random token, and database functions check it on every call by its hash. The token itself is kept too, readable only by the contest's organiser, so links can be shown again.
 
 - `src/core/` pure scoring logic: scores in tenths, ordinals, Relative Placement per the WSDC paper, callback marks, ranking with the chief judge tie-break, round rules, heats and the partner draw.
 - `src/data/` the data layer screens use: `ContestStore` for the organiser and `AccessStore` for private links, with Supabase and in-memory versions and the contract tests every version must pass. `demo-access.ts` is the pretend contest behind `/demo`; it never talks to Supabase.

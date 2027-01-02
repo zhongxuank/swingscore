@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { validatePanel } from "@/core/panel";
+import { highlightSection } from "@/components/highlight";
 import { useContestStore, useStoreChanges } from "@/components/use-contest-store";
 import type { Round, RoundJudge } from "@/data/types";
 import { nextStep, roundSteps, type RoundFacts, type RoundStep } from "@/lib/round-steps";
@@ -49,6 +50,7 @@ export function useRoundFacts(round: Round | null): RoundFacts | null {
         sheetsTotal: counted.reduce((sum, judge) => sum + sheetsOf(judge), 0),
         sheetsSubmitted: counted.reduce((sum, judge) => sum + Math.min(sheetsOf(judge), submittedOf(judge)), 0),
         cutsDecided: results.cuts.length,
+        countsSet: !callback || (round.yesCount !== null && round.altCount !== null),
         placementsPublished: placements.length > 0,
         nextRoundExists: rounds.some((r) => r.position === round.position + 1)
       });
@@ -75,7 +77,7 @@ function goTo(step: RoundStep) {
   if (!section) return;
   // Leave room for this bar, which stays at the top.
   const bar = document.querySelector('[aria-label="Round steps"]')?.getBoundingClientRect().height ?? 0;
-  window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - bar - 12, behavior: "smooth" });
+  highlightSection(section, { offset: bar });
 }
 
 function StepButton({ step, className, children }: { step: RoundStep; className: string; children: React.ReactNode }) {

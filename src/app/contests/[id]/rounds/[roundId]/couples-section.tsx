@@ -116,7 +116,7 @@ export function CouplesSection({ round }: { round: Round }) {
               Shift
               <input aria-label="Shift" type="number" inputMode="numeric" value={shift} onChange={(e) => setShift(e.target.value)} className="ml-2 w-16 rounded border border-gray-300 px-2 py-1" />
             </label>
-            <button type="button" onClick={generate} disabled={entries.length === 0} className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50">
+            <button type="button" onClick={generate} disabled={entries.length === 0} data-step-focus="" className="rounded border border-gray-300 px-3 py-1.5 disabled:opacity-50">
               Generate couples
             </button>
           </div>
@@ -154,7 +154,7 @@ export function CouplesSection({ round }: { round: Round }) {
                 </ul>
               ) : null}
               <div className="flex gap-2">
-                <button type="button" onClick={() => void save()} disabled={problems.length > 0} className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+                <button type="button" onClick={() => void save()} disabled={problems.length > 0} data-step-focus="" className="rounded bg-gray-900 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
                   Save couples
                 </button>
                 <button type="button" onClick={() => setDraft(null)} className="rounded border border-gray-300 px-3 py-1.5 text-sm">

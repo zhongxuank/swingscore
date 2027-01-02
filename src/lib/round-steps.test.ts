@@ -16,6 +16,7 @@ const base: RoundFacts = {
   sheetsTotal: 6,
   sheetsSubmitted: 0,
   cutsDecided: 0,
+  countsSet: true,
   placementsPublished: false,
   nextRoundExists: false
 };
@@ -23,9 +24,12 @@ const base: RoundFacts = {
 const summary = (facts: RoundFacts) => roundSteps(facts).map((s) => `${s.key}:${s.state}`);
 
 describe("roundSteps for a prelim", () => {
-  it("lists competitors, panel, heats, links, heat list, scoring, cut and next round", () => {
-    expect(summary({ ...base, entries: 0, panelProblems: ["Add a chief judge."], heatsSaved: false, linksMade: 0, sheetsTotal: 0 })).toEqual([
+  it("lists competitors, counts, panel, heats, links, heat list, scoring, cut and next round", () => {
+    expect(
+      summary({ ...base, entries: 0, countsSet: false, panelProblems: ["Add a chief judge."], heatsSaved: false, linksMade: 0, sheetsTotal: 0 })
+    ).toEqual([
       "competitors:todo",
+      "counts:todo",
       "panel:todo",
       "heats:todo",
       "links:todo",
@@ -40,6 +44,12 @@ describe("roundSteps for a prelim", () => {
     const steps = roundSteps(base);
     expect(steps.find((s) => s.key === "heat-list")?.optional).toBe(true);
     expect(nextStep(steps)).toMatchObject({ key: "scoring", state: "waiting", detail: "0 of 6 sheets submitted" });
+  });
+
+  it("asks for the yes and alternate counts before the panel, and links to the competitors section", () => {
+    const steps = roundSteps({ ...base, countsSet: false, panelProblems: ["Add a chief judge."] });
+    expect(nextStep(steps)).toMatchObject({ key: "counts", target: { section: "Round settings" } });
+    expect(steps[0].target).toEqual({ href: "/contests/c1#competitors" });
   });
 
   it("points at heats before links, even when the links are already made", () => {

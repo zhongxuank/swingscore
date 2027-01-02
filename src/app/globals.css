@@ -6,3 +6,24 @@ body {
   margin: 0;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+/* The next-step bar points at what needs doing: the section glows for a moment and the field to fill pulses. */
+@keyframes step-glow {
+  0%, 60% { box-shadow: 0 0 0 4px rgb(251 191 36 / 0.9); }
+  100% { box-shadow: 0 0 0 0 rgb(251 191 36 / 0); }
+}
+.step-highlight {
+  border-radius: 0.5rem;
+  animation: step-glow 2.5s ease-out;
+}
+@keyframes step-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(217 119 6 / 0); }
+  30%, 70% { box-shadow: 0 0 0 4px rgb(217 119 6 / 0.7); }
+}
+.step-focus {
+  animation: step-pulse 1.2s ease-in-out 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-highlight { animation: none; outline: 3px solid rgb(251 191 36); outline-offset: 2px; }
+  .step-focus { animation: none; }
+}

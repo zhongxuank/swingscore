@@ -18,21 +18,23 @@ test("organiser signs in, creates a contest with a prelim, and it survives a rel
     await page.getByRole("button", { name: "Create contest" }).click();
     await expect(page).toHaveURL(/\/contests\/[0-9a-f-]{36}$/);
 
-    await page.getByRole("button", { name: "Add Prelim" }).click();
-    await expect(page.getByRole("button", { name: "Add Prelim" })).toHaveCount(0);
+    await page.getByRole("button", { name: "+ Add Prelim" }).click();
+    await page.getByRole("group", { name: "New Prelim" }).getByRole("button", { name: "Add Prelim" }).click();
+    await expect(page.getByRole("button", { name: "+ Add Prelim" })).toHaveCount(0);
     await page.reload();
     await expect(page.getByLabel("Contest name")).toHaveValue("Novice Jack & Jill");
 
     await page.getByRole("link", { name: /1\. Prelim/ }).click();
     await expect(page.getByRole("heading", { name: "Prelim", exact: true })).toBeVisible();
-    const prelim = page.getByRole("form", { name: "Prelim settings" });
+    // Settings save by themselves, with no save button.
+    const prelim = page.getByRole("region", { name: "Round settings" });
     await prelim.getByLabel("Yes per judge").fill("9");
     await prelim.getByLabel("Alternates per judge").fill("3");
-    await prelim.getByRole("button", { name: "Save round" }).click();
-    await expect(page.getByRole("form", { name: "Prelim settings" }).getByRole("button", { name: "Save round" })).toBeEnabled();
+    await expect(prelim.getByRole("status")).toHaveText("Saved");
+    await expect(prelim.getByRole("button", { name: "Save round" })).toHaveCount(0);
 
     await page.reload();
-    const reloaded = page.getByRole("form", { name: "Prelim settings" });
+    const reloaded = page.getByRole("region", { name: "Round settings" });
     await expect(reloaded.getByLabel("Yes per judge")).toHaveValue("9");
     await expect(reloaded.getByLabel("Alternates per judge")).toHaveValue("3");
 

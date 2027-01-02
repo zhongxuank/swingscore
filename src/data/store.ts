@@ -11,6 +11,7 @@ import type {
   AccessLinkTarget,
   Competitor,
   Contest,
+  ContestJudge,
   NewCompetitor,
   NewRoundJudge,
   Round,
@@ -58,6 +59,15 @@ export interface ContestStore {
   /** Also removes the competitor from any saved heats. */
   removeCompetitor(id: string): Promise<void>;
 
+  /** Adds a judge to the contest's list. Rejects a name already on it (ignoring case and spaces at the ends). */
+  addContestJudge(contestId: string, name: string): Promise<ContestJudge>;
+  /** In the order added. */
+  listContestJudges(contestId: string): Promise<ContestJudge[]>;
+  /** Also renames that judge on every round panel of the contest, matched by the old name. */
+  renameContestJudge(id: string, name: string): Promise<ContestJudge>;
+  /** Takes the judge off the list only. Round panels keep them. */
+  removeContestJudge(id: string): Promise<void>;
+
   /** Rejects a second chief judge. A chief judge always judges both roles. */
   addJudge(roundId: string, judge: NewRoundJudge): Promise<RoundJudge>;
   /** Chief judge first, then in the order added. */
@@ -72,7 +82,7 @@ export interface ContestStore {
 
   /**
    * Makes a private link for a judge (or chief judge) or the round's emcee, replacing any earlier one, which then
-   * stops working. Returns the raw token, which is not stored and cannot be read back later.
+   * stops working. Returns the raw token, which is also kept so the organiser can read it back with listAccessLinks.
    */
   createAccessLink(roundId: string, target: AccessLinkTarget): Promise<{ token: string; link: AccessLinkInfo }>;
   listAccessLinks(roundId: string): Promise<AccessLinkInfo[]>;

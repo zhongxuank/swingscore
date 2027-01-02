@@ -4,8 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import type { AccessLinkInfo, AccessLinkTarget, Round, RoundJudge } from "@/data/types";
 import { STAGE_LABELS } from "@/core/round-rules";
+import { StatusBadge } from "@/components/status-badge";
 import { accessLinkPath } from "@/lib/access-token";
 import { shareOrigin } from "@/lib/share-origin";
+
+const linkUrl = (token: string) => `${shareOrigin(window.location.origin)}${accessLinkPath(token)}`;
 
 const ROLE_NOTE: Record<RoundJudge["assignment"], string> = { leaders: "leaders", followers: "followers", both: "both roles" };
 
@@ -17,11 +20,10 @@ interface Holder {
   target: AccessLinkTarget;
 }
 
-/** Private links for each judge, the chief judge and the emcee. A token is shown only right after it is made. */
+/** Private links for each judge, the chief judge and the emcee. Links are saved, so they are still here after a reload. */
 export function LinksSection({ round, judges, warning = null }: { round: Round; judges: RoundJudge[]; warning?: string | null }) {
   const store = useContestStore();
   const [links, setLinks] = useState<AccessLinkInfo[]>([]);
-  const [fresh, setFresh] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -57,8 +59,7 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
   async function make(holder: Holder) {
     setError(null);
     try {
-      const { token } = await store.createAccessLink(round.id, holder.target);
-      setFresh((current) => ({ ...current, [holder.key]: `${shareOrigin(window.location.origin)}${accessLinkPath(token)}` }));
+      await store.createAccessLink(round.id, holder.target);
       await load();
     } catch (problem) {
       setError(errorMessage(problem));
@@ -78,12 +79,7 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
     setBusy(true);
     setError(null);
     try {
-      const made: Record<string, string> = {};
-      for (const holder of targets) {
-        const { token } = await store.createAccessLink(round.id, holder.target);
-        made[holder.key] = `${shareOrigin(window.location.origin)}${accessLinkPath(token)}`;
-      }
-      setFresh((current) => ({ ...current, ...made }));
+      for (const holder of targets) await store.createAccessLink(round.id, holder.target);
       await load();
     } catch (problem) {
       setError(errorMessage(problem));
@@ -91,10 +87,14 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
     setBusy(false);
   }
 
-  const shown = holders.filter((holder) => fresh[holder.key]);
+  const urlOf = (holder: Holder) => {
+    const token = existing(holder)?.token;
+    return token ? linkUrl(token) : null;
+  };
+  const shown = holders.filter((holder) => urlOf(holder));
   const allText = [
     `${STAGE_LABELS[round.stage]} links. Open only your own; it works on your phone without signing in.`,
-    ...shown.map((holder) => `${holder.label.replace(/ \(chief judge\)$/, "")}${holder.note ? ` (${holder.note})` : ""}: ${fresh[holder.key]}`)
+    ...shown.map((holder) => `${holder.label.replace(/ \(chief judge\)$/, "")}${holder.note ? ` (${holder.note})` : ""}: ${urlOf(holder)}`)
   ].join("\n");
 
   async function copy(key: string, value: string) {
@@ -110,12 +110,13 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
     <section className="space-y-3" aria-label="Private links">
       <h2 className="text-lg font-semibold">Private links</h2>
       <p className="text-sm text-gray-600">
-        Send each person their own link. A link is shown once, so copy it when you make it. Making a new link stops the old one working.
+        Send each person their own link. Links stay here, so you can come back and copy them again. Making a new link stops the old one working.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => void makeAll()}
+          data-step-focus={missing.length > 0 ? "" : undefined}
           disabled={busy || judges.length === 0}
           className={`rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${confirmAll ? "bg-red-700 text-white" : "bg-gray-900 text-white"}`}
         >
@@ -157,7 +158,7 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
             {copied === "all" ? "Copied" : "Copy all links"}
           </button>
           {shown.length < holders.length ? (
-            <p className="text-xs text-gray-500">Only links made since this page opened are listed. Older links still work but can&apos;t be shown again.</p>
+            <p className="text-xs text-gray-500">Links made before links were saved still work but can&apos;t be shown. Make a new one to see it here.</p>
           ) : null}
         </div>
       ) : null}
@@ -169,13 +170,19 @@ export function LinksSection({ round, judges, warning = null }: { round: Round; 
       <ul className="divide-y divide-gray-200 rounded border border-gray-200 text-sm">
         {holders.map((holder) => {
           const link = existing(holder);
-          const url = fresh[holder.key];
+          const url = urlOf(holder);
           return (
             <li key={holder.key} className="space-y-2 px-3 py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{holder.label}</span>
                 <span className="flex items-center gap-2">
-                  <span className="text-xs text-gray-500">{link ? "Link made" : "No link yet"}</span>
+                  {url ? (
+                    <StatusBadge tone="ok" live={false}>Link ready</StatusBadge>
+                  ) : link ? (
+                    <StatusBadge tone="idle" live={false}>Made earlier</StatusBadge>
+                  ) : (
+                    <StatusBadge tone="idle" live={false}>No link yet</StatusBadge>
+                  )}
                   <button type="button" onClick={() => void make(holder)} className="rounded border border-gray-300 px-2 py-1 text-xs" aria-label={`${link ? "Make new link" : "Make link"} for ${holder.label}`}>
                     {link ? "Make new link" : "Make link"}
                   </button>

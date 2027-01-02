@@ -59,6 +59,14 @@ export interface RoundJudge {
   isMock: boolean;
 }
 
+/** Someone on the contest's list of judges. Each round's panel is picked from this list; names are unique within a contest. */
+export interface ContestJudge {
+  id: string;
+  contestId: string;
+  name: string;
+  createdAt: string;
+}
+
 export type NewRoundJudge = Pick<RoundJudge, "name" | "assignment"> & { isChief?: boolean; isMock?: boolean };
 
 /** One dancer's place in a saved heat. */
@@ -76,13 +84,15 @@ export interface SavedHeat {
 
 export type AccessLinkKind = "judge" | "emcee";
 
-/** A private link as the organiser sees it. The token itself is shown once, when the link is made. */
+/** A private link as the organiser sees it. */
 export interface AccessLinkInfo {
   id: string;
   roundId: string;
   kind: AccessLinkKind;
   /** The judge (or chief judge) the link is for. Null for the emcee link. */
   judgeId: string | null;
+  /** The token, readable only by the organiser, so the link can be shown again. Null for links made before tokens were kept. */
+  token: string | null;
   createdAt: string;
 }
 
