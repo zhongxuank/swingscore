@@ -70,7 +70,7 @@ test("judge scores by double tap, keeps scoring offline, and submits", async ({ 
     const context = await browser.newContext();
     const page = await context.newPage();
     await page.goto(`/l/${token}`);
-    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByRole("status")).toHaveText("All saved");
 
     // Heat 1 has bibs 1 and 2. Double tap sets a score near the tap; a double tap elsewhere replaces it.
     await doubleTapAt(page, "1", 0.9);
@@ -87,23 +87,23 @@ test("judge scores by double tap, keeps scoring offline, and submits", async ({ 
     await slider.press("ArrowLeft");
     await expect(page.getByTestId("score-1")).toHaveText(before1.toFixed(1));
     await doubleTapAt(page, "2", 0.6);
-    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByRole("status")).toHaveText("All saved");
 
     // Heat 2: bib 3 plus bib 1 as a redancer, who cannot be scored here.
-    await page.getByRole("button", { name: "Heat 2" }).click();
+    await page.getByRole("button", { name: "Heat 2", exact: true }).click();
     await expect(page.getByLabel("Bib 1, redancer")).toContainText("scored in heat 1");
     await expect(page.getByTestId("track-1")).toHaveCount(0);
 
     // Lose the connection, keep scoring, reload offline-saved state, then reconnect.
     await context.setOffline(true);
     await doubleTapAt(page, "3", 0.3);
-    await expect(page.getByRole("status")).toHaveText(/Offline, 1 waiting/);
+    await expect(page.getByRole("status")).toHaveText(/Offline · 1 waiting/);
     await context.setOffline(false);
-    await expect(page.getByRole("status")).toHaveText("Saved", { timeout: 20_000 });
+    await expect(page.getByRole("status")).toHaveText("All saved", { timeout: 20_000 });
 
     const before = (await page.getByTestId("score-3").textContent())!;
     await page.reload();
-    await page.getByRole("button", { name: "Heat 2" }).click();
+    await page.getByRole("button", { name: "Heat 2", exact: true }).click();
     await expect(page.getByTestId("score-3")).toHaveText(before);
 
     // Overall view ranks everyone once.
@@ -146,14 +146,14 @@ test("offline scores made before a reload still reach the database after reconne
     await context.setOffline(true);
     await doubleTapAt(page, "1", 0.8);
     await doubleTapAt(page, "2", 0.4);
-    await expect(page.getByRole("status")).toHaveText(/Offline, 2 waiting/);
+    await expect(page.getByRole("status")).toHaveText(/Offline · 2 waiting/);
 
     // A fresh page in the same browser picks the waiting scores back up.
     await context.setOffline(false);
     const again = await context.newPage();
     await page.close();
     await again.goto(`/l/${token}`);
-    await expect(again.getByRole("status")).toHaveText("Saved", { timeout: 20_000 });
+    await expect(again.getByRole("status")).toHaveText("All saved", { timeout: 20_000 });
     await again.reload();
     await expect(again.getByTestId("score-1")).not.toHaveText("–");
     await expect(again.getByTestId("score-2")).not.toHaveText("–");
@@ -195,7 +195,7 @@ test("sort by score, long press then drag fine-adjusts, and Clear removes a scor
     await page.mouse.move(x + 60, y, { steps: 5 });
     await page.mouse.up();
     await expect(page.getByTestId("score-2")).toHaveText((before + 1).toFixed(1));
-    await expect(page.getByRole("status")).toHaveText("Saved");
+    await expect(page.getByRole("status")).toHaveText("All saved");
 
     // The Clear button stays after an adjustment; tapping it clears the score.
     await page.getByRole("button", { name: "Clear 2" }).click();

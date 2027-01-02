@@ -163,3 +163,26 @@ export function SubmitButton({ short, label, confirmLabel, confirming, disabled,
     </button>
   );
 }
+
+/** The sheet's title line: whose sheet it is first and bold, so it survives truncation on a narrow phone. */
+export function SheetTitle({ name, isChief, detail, className = "" }: { name?: string; isChief?: boolean; detail: string; className?: string }) {
+  return (
+    <p className={`min-w-0 flex-1 truncate text-sm ${className}`} data-testid="sheet-title">
+      <span className="font-semibold text-gray-900">
+        {isChief ? "Chief judge " : ""}
+        {name ?? "Judge"}
+      </span>
+      {detail ? <span className="text-gray-500"> · {detail}</span> : null}
+    </p>
+  );
+}
+
+/** The judge's name on its own, for the compact landscape header. */
+export function SheetName({ name, isChief }: { name?: string; isChief?: boolean }) {
+  return (
+    <span className="max-w-[12rem] shrink-0 truncate text-xs font-semibold text-gray-900" data-testid="sheet-title">
+      {isChief ? "CJ " : ""}
+      {name ?? "Judge"}
+    </span>
+  );
+}

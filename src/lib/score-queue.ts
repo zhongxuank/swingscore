@@ -1,5 +1,19 @@
 import { StoreError } from "@/data/store";
 
+export class SendTimeout extends Error {
+  constructor() {
+    super("No answer from the server.");
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SendTimeout()), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 export interface PendingScore {
   competitorId: string;
   /** Null clears the score. */
@@ -29,6 +43,8 @@ interface QueueOptions {
   /** Milliseconds before the first retry after a failed send. Doubles up to maxRetryMs. */
   retryMs?: number;
   maxRetryMs?: number;
+  /** A send with no answer after this many milliseconds counts as lost and is retried (saves are safe to repeat). */
+  timeoutMs?: number;
   schedule?: (fn: () => void, ms: number) => unknown;
 }
 
@@ -36,8 +52,9 @@ interface QueueOptions {
  * Keeps score changes on the phone until the database has them. Changes are sent oldest first; a newer change to
  * the same dancer replaces an unsent older one. The queue survives a reload through `storage`. A send that fails
  * for any reason other than a refusal (StoreError) is retried with backoff, so a lost connection only delays saving.
+ * A send that hangs (a weak signal can leave a request open for minutes) times out and is retried the same way.
  */
-export function createScoreQueue({ storage, send, onChange, retryMs = 1000, maxRetryMs = 15000, schedule = setTimeout }: QueueOptions) {
+export function createScoreQueue({ storage, send, onChange, retryMs = 1000, maxRetryMs = 15000, timeoutMs = 10000, schedule = setTimeout }: QueueOptions) {
   let pending: PendingScore[] = load();
   let status: SaveStatus = pending.length > 0 ? "offline" : "saved";
   let rejected: QueueState["rejected"] = null;
@@ -81,7 +98,7 @@ export function createScoreQueue({ storage, send, onChange, retryMs = 1000, maxR
         emit();
         const next = [...pending].sort((a, b) => a.changedAt.localeCompare(b.changedAt))[0];
         try {
-          await send(next);
+          await withTimeout(send(next), timeoutMs);
         } catch (error) {
           if (error instanceof StoreError) {
             rejected = { change: next, message: error.message };
