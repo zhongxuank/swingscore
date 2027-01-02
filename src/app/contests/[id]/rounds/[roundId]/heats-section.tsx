@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildHeats, checkHeatSizes, defaultHeatSizes, heatCountProblem, suggestedHeatCounts, type Heat, type HeatSizes } from "@/core/heats";
 import { errorMessage, useContestStore } from "@/components/use-contest-store";
 import { heatSheetPath } from "@/data/heat-sheet-access";
+import { shareOrigin } from "@/lib/share-origin";
 import type { Competitor, Round, SavedHeat } from "@/data/types";
 import { heatSheetText, type HeatSheet } from "@/lib/heat-sheet";
 
@@ -85,7 +86,7 @@ export function HeatsSection({ round, contestName }: { round: Round; contestName
         }))
       }
     : null;
-  const linkUrl = linkToken && typeof window !== "undefined" ? `${window.location.origin}${heatSheetPath(linkToken)}` : null;
+  const linkUrl = linkToken && typeof window !== "undefined" ? `${shareOrigin(window.location.origin)}${heatSheetPath(linkToken)}` : null;
 
   const countProblem = heatCount ? heatCountProblem(leaders.length, followers.length, heatCount) : null;
 
